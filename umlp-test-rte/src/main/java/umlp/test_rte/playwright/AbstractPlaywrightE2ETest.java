@@ -102,6 +102,18 @@ public abstract class AbstractPlaywrightE2ETest implements PlaywrightUtils {
   }
 
   /**
+   * Initializes the coverage tracker for JavaScript coverage analysis.
+   *
+   * @param context The {@link BrowserContext} associated with the Playwright browser session.
+   *                It provides the execution environment for the tests.
+   */
+  @BeforeEach
+  protected void autoInitCoverage(BrowserContext context){
+    coverageTracker = new CoverageTracker(context, getFrontendDistDirectory());
+    coverageTracker.startJSCoverage();
+  }
+
+  /**
    * Stops the {@link #frontendServer} if it is present
    */
   @AfterAll
