@@ -36,7 +36,8 @@ public class GUI2TSGenerator extends GUI2JavaGenerator {
     Reporting.addConfigTemplate(configTemplate);
 
     this.setup.setTracing(true);
-
+    try {
+      Reporting.addConfigTemplate(configTemplate);
     // create an empty classdiagram
     ASTCDCompilationUnit cd = GUI2CDTrafo.createCDCompilationUnit(gui);
 
@@ -46,7 +47,9 @@ public class GUI2TSGenerator extends GUI2JavaGenerator {
     // translate the GUI-AST into TypeScript
     hpp.processValue(tc, gui, Arrays.asList(
         cd, setup.getGlex(), setup.getHandcodedPath(), setup.getOutputDirectory().toPath(), importsPath, this));
-    Reporting.clearConfigTemplates();
+    }finally {
+      Reporting.clearConfigTemplates();
+    }
   }
 
 }
