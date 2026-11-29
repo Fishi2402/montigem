@@ -105,13 +105,13 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
             int cb = getIntAttribute(startElement, "cb");
             int mb = getIntAttribute(startElement, "mb");
 
-            CoverageLine line = CoverageDashboardManager.measuredLineBuilder()
-                .lineNumber(nr)
-                .coveredInstructions(ci)
-                .missedInstructions(mi)
-                .coveredBranches(cb)
-                .missedBranches(mb)
-                .build().get();
+            CoverageLine line = BulkPersistenceContext.buildMeasuredLine(
+                CoverageDashboardManager.measuredLineBuilder()
+                    .lineNumber(nr)
+                    .coveredInstructions(ci)
+                    .missedInstructions(mi)
+                    .coveredBranches(cb)
+                    .missedBranches(mb));
 
             currentLines.add(line);
 
@@ -160,20 +160,21 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
               }
               unmappedLines = lineCount;
               for (int l = 1; l <= lineCount; l++) {
-                currentLines.add(CoverageDashboardManager.unmappedLineBuilder().lineNumber(l).build().get());
+                currentLines.add(BulkPersistenceContext.buildUnmappedLine(
+                    CoverageDashboardManager.unmappedLineBuilder().lineNumber(l)));
               }
             }
 
-            CoverageMetrics fileMetrics = CoverageDashboardManager.coverageMetricsBuilder()
-                .coveredInstructions(coveredInstructions)
-                .missedInstructions(missedInstructions)
-                .coveredBranches(coveredBranches)
-                .missedBranches(missedBranches)
-                .coveredLines(coveredLines)
-                .partialLines(0)
-                .missedLines(missedLines)
-                .unmappedLines(unmappedLines)
-                .build().get();
+            CoverageMetrics fileMetrics = BulkPersistenceContext.buildCoverageMetrics(
+                CoverageDashboardManager.coverageMetricsBuilder()
+                    .coveredInstructions(coveredInstructions)
+                    .missedInstructions(missedInstructions)
+                    .coveredBranches(coveredBranches)
+                    .missedBranches(missedBranches)
+                    .coveredLines(coveredLines)
+                    .partialLines(0)
+                    .missedLines(missedLines)
+                    .unmappedLines(unmappedLines));
 
             CoverageSourceFileBuilder sourceFileBuilder = CoverageDashboardManager.coverageSourceFileBuilder()
                 .path(path)
@@ -195,7 +196,7 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
               Log.warn("Unable to resolve source map for " + sourceFileBuilder.getPath() + ": " + e.getMessage());
             }
 
-            CoverageSourceFile sourceFile = sourceFileBuilder.build().get();
+            CoverageSourceFile sourceFile = BulkPersistenceContext.buildCoverageSourceFile(sourceFileBuilder);
 
             parsedFiles.add(sourceFile);
             currentSourceFileName = null; // Exit source file state
@@ -212,24 +213,22 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
     // Aggregate into modules
     CoverageModule rootModule = moduleAggregator.groupFilesInModules(parsedFiles);
 
-    CoveragePerspective directPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
-        .name("JAVA")
-        .rootModule(rootModule)
-        .type(PerspectiveType.MEASURED_ROOT)
-        .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics()))
-        .build()
-        .get();
+    CoveragePerspective directPerspective = BulkPersistenceContext.buildCoveragePerspective(
+        CoverageDashboardManager.coveragePerspectiveBuilder()
+            .name("JAVA")
+            .rootModule(rootModule)
+            .type(PerspectiveType.MEASURED_ROOT)
+            .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics())));
 
     List<CoveragePerspective> aggregatedPerspectives = new ArrayList<>();
     CoverageModule ftlModule = moduleAggregator.groupDependentFilesByExtension("ftl", parsedFiles);
     if (!ftlModule.getSubModulesList().isEmpty() || !ftlModule.getSourceFilesList().isEmpty()) {
-      CoveragePerspective ftlPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
-          .name("FTL")
-          .rootModule(ftlModule)
-          .type(PerspectiveType.AGGREGATED)
-          .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics()))
-          .build()
-          .get();
+      CoveragePerspective ftlPerspective = BulkPersistenceContext.buildCoveragePerspective(
+          CoverageDashboardManager.coveragePerspectiveBuilder()
+              .name("FTL")
+              .rootModule(ftlModule)
+              .type(PerspectiveType.AGGREGATED)
+              .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics())));
       aggregatedPerspectives.add(ftlPerspective);
     }
 
@@ -246,7 +245,7 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
       reportBuilder.aggregatedPerspectivesAdd(aggregated);
     }
 
-    return reportBuilder.build().get();
+    return BulkPersistenceContext.buildCoverageReport(reportBuilder);
   }
 
   private int getIntAttribute(StartElement element, String attributeName) {

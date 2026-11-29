@@ -101,6 +101,22 @@ class IngestionEndpointTest {
   }
 
   @Test
+  void postRunsReturnsConflictProblemDetailOnDuplicateCommitHash() throws Exception {
+    when(runIngestionService.ingestArchive(any()))
+        .thenThrow(new DuplicateRunException("abc123", 42L));
+
+    MockMultipartFile artifact = new MockMultipartFile(
+        "artifact", "bundle.zip", "application/zip", new byte[]{1, 2, 3});
+
+    mockMvc.perform(multipart("/v1/runs").file(artifact))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.title").value("Duplicate Commit Run"))
+        .andExpect(jsonPath("$.detail").value("A coverage run for commit 'abc123' already exists (runId=42)."))
+        .andExpect(jsonPath("$.properties.commitHash").value("abc123"))
+        .andExpect(jsonPath("$.properties.existingRunId").value(42));
+  }
+
+  @Test
   void getRunReturnsOkWhenFound() throws Exception {
     RunIngestionResponse expected = new RunIngestionResponse(
         7L,

@@ -145,39 +145,36 @@ class C8JsonCoverageParser implements CoverageReportParser {
 
       CoverageModule rootModule = moduleAggregator.groupFilesInModules(parsedFiles);
 
-      CoveragePerspective directPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
-          .name("TS")
-          .rootModule(rootModule)
-          .type(PerspectiveType.MEASURED_ROOT)
-          .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics()))
-          .build()
-          .get();
+      CoveragePerspective directPerspective = BulkPersistenceContext.buildCoveragePerspective(
+          CoverageDashboardManager.coveragePerspectiveBuilder()
+              .name("TS")
+              .rootModule(rootModule)
+              .type(PerspectiveType.MEASURED_ROOT)
+              .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics())));
 
       List<CoveragePerspective> aggregatedPerspectives = new ArrayList<>();
 
       // Aggregate java files
       CoverageModule javaModule = moduleAggregator.groupDependentFilesByExtension("java", parsedFiles);
       if (!javaModule.getSubModulesList().isEmpty() || !javaModule.getSourceFilesList().isEmpty()) {
-        CoveragePerspective javaPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
-            .name("JAVA")
-            .rootModule(javaModule)
-            .type(PerspectiveType.AGGREGATED)
-            .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(javaModule.getMetrics()))
-            .build()
-            .get();
+        CoveragePerspective javaPerspective = BulkPersistenceContext.buildCoveragePerspective(
+            CoverageDashboardManager.coveragePerspectiveBuilder()
+                .name("JAVA")
+                .rootModule(javaModule)
+                .type(PerspectiveType.AGGREGATED)
+                .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(javaModule.getMetrics())));
         aggregatedPerspectives.add(javaPerspective);
       }
 
       // Aggregate FTL files
       CoverageModule ftlModule = moduleAggregator.groupDependentFilesByExtension("ftl", parsedFiles);
       if (!ftlModule.getSubModulesList().isEmpty() || !ftlModule.getSourceFilesList().isEmpty()) {
-        CoveragePerspective ftlPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
-            .name("FTL")
-            .rootModule(ftlModule)
-            .type(PerspectiveType.AGGREGATED)
-            .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics()))
-            .build()
-            .get();
+        CoveragePerspective ftlPerspective = BulkPersistenceContext.buildCoveragePerspective(
+            CoverageDashboardManager.coveragePerspectiveBuilder()
+                .name("FTL")
+                .rootModule(ftlModule)
+                .type(PerspectiveType.AGGREGATED)
+                .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics())));
         aggregatedPerspectives.add(ftlPerspective);
       }
 
@@ -194,7 +191,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
         reportBuilder.aggregatedPerspectivesAdd(aggregated);
       }
 
-      return reportBuilder.build().get();
+      return BulkPersistenceContext.buildCoverageReport(reportBuilder);
     }
   }
 
@@ -224,7 +221,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
         .scopes(context.scopes)
         .metrics(context.metrics.build());
 
-    context.lines.values().forEach(line -> fileBuilder.linesAdd(line.build().get()));
+    context.lines.values().forEach(line -> fileBuilder.linesAdd(BulkPersistenceContext.buildMeasuredLine(line)));
 
     try {
       fileBuilder.addAllGeneratedBys(mapper.resolveGenerationSources(fileBuilder, rootPath.toAbsolutePath().normalize()));
@@ -232,7 +229,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
       Log.error("Unable to resolve source-map for " + fileBuilder.getPath() + ": " + e.getMessage());
     }
 
-    return fileBuilder.build().get();
+    return BulkPersistenceContext.buildCoverageSourceFile(fileBuilder);
   }
 
   static List<DecodedMapping> normalizeMappings(
@@ -484,7 +481,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
         currentSegment.toColumn(endCol);
       } else {
         if (currentSegment != null) {
-          lineBuilder.columnRangesAdd(currentSegment.build().get());
+          lineBuilder.columnRangesAdd(BulkPersistenceContext.buildColumnRange(currentSegment));
         }
         currentSegment = CoverageDashboardManager.coverageColumnRangeBuilder()
             .fromColumn(startCol)
@@ -495,7 +492,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
       }
     }
     if (currentSegment != null) {
-      lineBuilder.columnRangesAdd(currentSegment.build().get());
+      lineBuilder.columnRangesAdd(BulkPersistenceContext.buildColumnRange(currentSegment));
     }
   }
 
@@ -623,27 +620,25 @@ class C8JsonCoverageParser implements CoverageReportParser {
         context.uncoveredDeclarations.add(effectiveScopeRange);
       }
 
-      CoverageMetrics scopeMetrics = CoverageDashboardManager.coverageMetricsBuilder()
-          .coveredInstructions(0)
-          .missedInstructions(0)
-          .coveredBranches(0)
-          .missedBranches(0)
-          .coveredLines(0)
-          .partialLines(0)
-          .missedLines(0)
-          .unmappedLines(0)
-          .build()
-          .get();
+      CoverageMetrics scopeMetrics = BulkPersistenceContext.buildCoverageMetrics(
+          CoverageDashboardManager.coverageMetricsBuilder()
+              .coveredInstructions(0)
+              .missedInstructions(0)
+              .coveredBranches(0)
+              .missedBranches(0)
+              .coveredLines(0)
+              .partialLines(0)
+              .missedLines(0)
+              .unmappedLines(0));
 
-      context.scopes.add(CoverageDashboardManager.coverageScopeBuilder()
-          .name(fnData.name() != null ? fnData.name() : "anonymous")
-          .startLine(effectiveScopeRange.startLine())
-          .startColumn(effectiveScopeRange.startColumn())
-          .endLine(effectiveScopeRange.endLine())
-          .endColumn(effectiveScopeRange.endColumn())
-          .metrics(scopeMetrics)
-          .build()
-          .get());
+      context.scopes.add(BulkPersistenceContext.buildCoverageScope(
+          CoverageDashboardManager.coverageScopeBuilder()
+              .name(fnData.name() != null ? fnData.name() : "anonymous")
+              .startLine(effectiveScopeRange.startLine())
+              .startColumn(effectiveScopeRange.startColumn())
+              .endLine(effectiveScopeRange.endLine())
+              .endColumn(effectiveScopeRange.endColumn())
+              .metrics(scopeMetrics)));
     }
   }
 
@@ -779,28 +774,26 @@ class C8JsonCoverageParser implements CoverageReportParser {
           .coveredBranches(0)
           .missedBranches(0);
 
-      lineBuilder.columnRangesAdd(CoverageDashboardManager.coverageColumnRangeBuilder()
-          .fromColumn(0)
-          .toColumn(lineText.length())
-          .hits(0)
-          .type(ColumnRangeType.STATEMENT)
-          .build()
-          .get());
+      lineBuilder.columnRangesAdd(BulkPersistenceContext.buildColumnRange(
+          CoverageDashboardManager.coverageColumnRangeBuilder()
+              .fromColumn(0)
+              .toColumn(lineText.length())
+              .hits(0)
+              .type(ColumnRangeType.STATEMENT)));
 
-      lines.add(lineBuilder.build().get());
+      lines.add(BulkPersistenceContext.buildMeasuredLine(lineBuilder));
     }
 
-    CoverageMetrics metrics = CoverageDashboardManager.coverageMetricsBuilder()
-        .coveredInstructions(0)
-        .missedInstructions(missedLines)
-        .coveredBranches(0)
-        .missedBranches(0)
-        .coveredLines(0)
-        .partialLines(0)
-        .missedLines(missedLines)
-        .unmappedLines(0)
-        .build()
-        .get();
+    CoverageMetrics metrics = BulkPersistenceContext.buildCoverageMetrics(
+        CoverageDashboardManager.coverageMetricsBuilder()
+            .coveredInstructions(0)
+            .missedInstructions(missedLines)
+            .coveredBranches(0)
+            .missedBranches(0)
+            .coveredLines(0)
+            .partialLines(0)
+            .missedLines(missedLines)
+            .unmappedLines(0));
 
     CoverageSourceFileBuilder fileBuilder = CoverageDashboardManager.coverageSourceFileBuilder()
         .path(relativePath)
@@ -820,7 +813,7 @@ class C8JsonCoverageParser implements CoverageReportParser {
       Log.error("Unable to resolve source-map for " + fileBuilder.getPath() + ": " + e.getMessage());
     }
 
-    return fileBuilder.build().get();
+    return BulkPersistenceContext.buildCoverageSourceFile(fileBuilder);
   }
 
   // --- Supporting Domain & State Classes ---
@@ -931,17 +924,16 @@ class C8JsonCoverageParser implements CoverageReportParser {
     }
 
     CoverageMetrics build() {
-      return CoverageDashboardManager.coverageMetricsBuilder()
-          .coveredInstructions(coveredInstructions)
-          .missedInstructions(missedInstructions)
-          .coveredBranches(coveredBranches)
-          .missedBranches(missedBranches)
-          .coveredLines(coveredLines)
-          .partialLines(partialLines)
-          .missedLines(missedLines)
-          .unmappedLines(0)
-          .build()
-          .get();
+      return BulkPersistenceContext.buildCoverageMetrics(
+          CoverageDashboardManager.coverageMetricsBuilder()
+              .coveredInstructions(coveredInstructions)
+              .missedInstructions(missedInstructions)
+              .coveredBranches(coveredBranches)
+              .missedBranches(missedBranches)
+              .coveredLines(coveredLines)
+              .partialLines(partialLines)
+              .missedLines(missedLines)
+              .unmappedLines(0));
     }
   }
 }

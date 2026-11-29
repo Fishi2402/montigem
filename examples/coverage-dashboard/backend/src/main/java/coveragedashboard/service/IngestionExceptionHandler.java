@@ -2,6 +2,7 @@ package coveragedashboard.service;
 
 import de.se_rwth.commons.logging.Log;
 import jsweet.lang.Erased;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,6 +21,15 @@ public class IngestionExceptionHandler {
   public ProblemDetail handleInvalidRequest(InvalidIngestionRequestException ex) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     problem.setTitle("Invalid Coverage Artifact");
+    return problem;
+  }
+
+  @ExceptionHandler(DuplicateRunException.class)
+  public ProblemDetail handleDuplicateRun(DuplicateRunException ex) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    problem.setTitle("Duplicate Commit Run");
+    problem.setProperty("commitHash", ex.getCommitHash());
+    problem.setProperty("existingRunId", ex.getExistingRunId());
     return problem;
   }
 
@@ -42,6 +52,7 @@ public class IngestionExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ProblemDetail handleUnexpected(Exception ex) {
+    LoggerFactory.getLogger(IngestionExceptionHandler.class).error("Unexpected error during coverage artifact ingestion", ex);
     Log.error("Unexpected error during coverage artifact ingestion", ex);
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(
         HttpStatus.INTERNAL_SERVER_ERROR,

@@ -127,11 +127,30 @@ public class ArtifactStorageService {
       targetDir = storageRoot.resolve(baseName + "_" + suffix++).normalize();
     }
 
-    try {
-      return Files.move(stagingDir, targetDir);
-    } catch (IOException e) {
-      throw new IllegalStateException("Failed to move staging directory to " + targetDir, e);
+    IOException lastException = null;
+    long delayMs = 100L;
+    for (int attempt = 1; attempt <= 5; attempt++) {
+      try {
+        return Files.move(stagingDir, targetDir);
+      } catch (IOException e) {
+        lastException = e;
+        if (attempt < 5) {
+          try {
+            Thread.sleep(delayMs);
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+          delayMs *= 2;
+        }
+      }
     }
+
+    Log.warn(
+        "Could not rename staging directory " + stagingDir + " to " + targetDir
+            + " (likely locked transiently on Windows: " + lastException.getMessage()
+            + "); continuing with staging directory.");
+    return stagingDir;
   }
 
   public Path resolveSafePath(Path runDir, String relativeEntryPath) {

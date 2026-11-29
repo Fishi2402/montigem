@@ -226,7 +226,7 @@ public class SourceMapCoverageMapper implements AutoCloseable {
       int fileUnmappedLines = 0;
 
       for (MeasuredLineBuilder lineBuilder : lineBuilders.values()) {
-        sourceCoverageFile.linesAdd(lineBuilder.build().get());
+        sourceCoverageFile.linesAdd(BulkPersistenceContext.buildMeasuredLine(lineBuilder));
         fileCoveredBranches += lineBuilder.getCoveredBranches();
         fileMissedBranches += lineBuilder.getMissedBranches();
         fileCoveredInstructions += lineBuilder.getCoveredInstructions();
@@ -269,8 +269,8 @@ public class SourceMapCoverageMapper implements AutoCloseable {
           }
           if (!lineBuilders.containsKey(lineNumber)) {
             fileUnmappedLines++;
-            sourceCoverageFile.linesAdd(CoverageDashboardManager.unmappedLineBuilder()
-                .lineNumber(lineNumber).build().get());
+            sourceCoverageFile.linesAdd(BulkPersistenceContext.buildUnmappedLine(
+                CoverageDashboardManager.unmappedLineBuilder().lineNumber(lineNumber)));
           }
         }
       }
@@ -279,17 +279,16 @@ public class SourceMapCoverageMapper implements AutoCloseable {
         continue;
       }
 
-      CoverageMetrics fileMetrics = CoverageDashboardManager.coverageMetricsBuilder()
-          .coveredInstructions(fileCoveredLines)
-          .missedInstructions(fileMissedLines)
-          .coveredBranches(0)
-          .missedBranches(0)
-          .coveredLines(fileCoveredLines)
-          .partialLines(filePartialLines)
-          .missedLines(fileMissedLines)
-          .unmappedLines(fileUnmappedLines)
-          .build()
-          .get();
+      CoverageMetrics fileMetrics = BulkPersistenceContext.buildCoverageMetrics(
+          CoverageDashboardManager.coverageMetricsBuilder()
+              .coveredInstructions(fileCoveredLines)
+              .missedInstructions(fileMissedLines)
+              .coveredBranches(0)
+              .missedBranches(0)
+              .coveredLines(fileCoveredLines)
+              .partialLines(filePartialLines)
+              .missedLines(fileMissedLines)
+              .unmappedLines(fileUnmappedLines));
 
       sourceCoverageFile.metrics(fileMetrics);
 
@@ -299,7 +298,7 @@ public class SourceMapCoverageMapper implements AutoCloseable {
         Log.error("Unable to resolve nested source-map for " + sourceCoverageFile.getPath() + ": " + e.getMessage());
       }
 
-      generatedSources.add(sourceCoverageFile.build().get());
+      generatedSources.add(BulkPersistenceContext.buildCoverageSourceFile(sourceCoverageFile));
     }
 
     return generatedSources;

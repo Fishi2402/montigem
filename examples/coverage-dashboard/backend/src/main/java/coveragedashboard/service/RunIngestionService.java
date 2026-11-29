@@ -8,6 +8,7 @@ import coveragedashboard.Run;
 import coveragedashboard.RunBuilder;
 import coveragedashboard.TestGroup;
 import coveragedashboard.TestGroupBuilder;
+import coveragedashboard.ingestion.BulkPersistenceContext;
 import coveragedashboard.ingestion.CoverageIngestionService;
 import coveragedashboard.ingestion.CoverageReportMerger;
 import coveragedashboard.service.dto.IngestionManifest;
@@ -64,9 +65,9 @@ public class RunIngestionService {
     Path currentDir = storageService.extractToRunDirectory(archive);
     try {
       IngestionManifest manifest = readAndValidateManifest(currentDir);
+      ensureCommitNotAlreadyIngested(manifest.commitHash());
       currentDir = storageService.moveToCommitDirectory(currentDir, manifest.commitHash());
-      Run run = ingestManifest(currentDir, manifest);
-      return toResponse(run);
+      return ingestManifest(currentDir, manifest);
     } catch (RuntimeException e) {
       storageService.deleteQuietly(currentDir);
       throw e;
@@ -75,6 +76,17 @@ public class RunIngestionService {
 
   public Optional<RunIngestionResponse> getRunSummary(long runId) {
     return CoverageDashboardManager.runOpt(runId).map(this::toResponse);
+  }
+
+  private void ensureCommitNotAlreadyIngested(String commitHash) {
+    String normalized = commitHash.trim();
+    for (Run existing : CoverageDashboardManager.getRunList()) {
+      if (existing != null
+          && existing.getCommitHash() != null
+          && existing.getCommitHash().trim().equalsIgnoreCase(normalized)) {
+        throw new DuplicateRunException(normalized, existing.getGemId());
+      }
+    }
   }
 
   private IngestionManifest readAndValidateManifest(Path runDir) {
@@ -219,124 +231,146 @@ public class RunIngestionService {
     }
   }
 
-  private Run ingestManifest(Path runDir, IngestionManifest manifest) {
-    List<TestGroup> persistedGroups = new ArrayList<>();
-    List<CoverageReport> allReports = new ArrayList<>();
-    List<Double> allReportWeights = new ArrayList<>();
-    Map<String, CoverageReport> reportsByName = new HashMap<>();
-    boolean hasAnyWeight = false;
+  private RunIngestionResponse ingestManifest(Path runDir, IngestionManifest manifest) {
+    try (BulkPersistenceContext bulk = BulkPersistenceContext.begin()) {
+      List<TestGroup> persistedGroups = new ArrayList<>();
+      List<RunIngestionResponse.TestGroupSummary> groupSummaries = new ArrayList<>();
+      List<CoverageReport> allReports = new ArrayList<>();
+      List<Double> allReportWeights = new ArrayList<>();
+      Map<String, CoverageReport> reportsByName = new HashMap<>();
+      boolean hasAnyWeight = false;
 
-    for (IngestionManifest.TestGroupEntry groupEntry : manifest.testGroups()) {
-      TestGroupBuilder groupBuilder = CoverageDashboardManager.testGroupBuilder()
-          .name(groupEntry.name());
+      for (IngestionManifest.TestGroupEntry groupEntry : manifest.testGroups()) {
+        TestGroupBuilder groupBuilder = CoverageDashboardManager.testGroupBuilder()
+            .name(groupEntry.name());
 
-      List<CoverageReport> groupReports = new ArrayList<>();
-      List<Double> groupWeights = new ArrayList<>();
-      boolean hasGroupWeight = false;
+        List<CoverageReport> groupReports = new ArrayList<>();
+        List<RunIngestionResponse.ReportSummary> reportSummaries = new ArrayList<>();
+        List<Double> groupWeights = new ArrayList<>();
+        boolean hasGroupWeight = false;
 
-      for (IngestionManifest.ReportEntry reportEntry : groupEntry.reports()) {
-        Path reportFile = storageService.resolveSafePath(runDir, reportEntry.reportPath());
-        Path effectiveBasePath = resolveBasePath(runDir, reportEntry);
+        for (IngestionManifest.ReportEntry reportEntry : groupEntry.reports()) {
+          Path reportFile = storageService.resolveSafePath(runDir, reportEntry.reportPath());
+          Path effectiveBasePath = resolveBasePath(runDir, reportEntry);
 
-        CoverageReport report = coverageIngestionService.ingestArtifact(
-            reportFile.toFile(),
-            reportEntry.name(),
-            effectiveBasePath,
-            runDir,
-            reportEntry.type(),
-            reportEntry.perspectiveWeights()
-        );
-        if (report == null) {
-          throw new InvalidIngestionRequestException(
-              "Failed to ingest report '" + reportEntry.name() + "' from " + reportEntry.reportPath());
-        }
-        groupBuilder.reportsAdd(report);
-        groupReports.add(report);
-        allReports.add(report);
-        reportsByName.put(reportEntry.name(), report);
-
-        double effectiveWeight = reportEntry.weight() != null ? reportEntry.weight() : 1.0;
-        if (reportEntry.weight() != null) {
-          hasGroupWeight = true;
-          hasAnyWeight = true;
-        }
-        groupWeights.add(effectiveWeight);
-        allReportWeights.add(effectiveWeight);
-      }
-
-      double groupCci = CciCalculator.computeTestGroupCci(
-          groupReports, hasGroupWeight ? groupWeights : null);
-      groupBuilder.cci(groupCci);
-
-      persistedGroups.add(groupBuilder.build().get());
-    }
-
-    // Build explicit AggregatedCoverageReports and track replaced source reports
-    List<AggregatedCoverageReport> aggregatedReports = new ArrayList<>();
-    List<Double> aggregatedReportWeights = new ArrayList<>();
-    Set<String> replacedReportNames = new HashSet<>();
-
-    if (manifest.mergedReports() != null) {
-      for (IngestionManifest.MergedReportEntry mergedEntry : manifest.mergedReports()) {
-        List<CoverageReport> sources = new ArrayList<>(mergedEntry.sourceReports().size());
-        for (String srcName : mergedEntry.sourceReports()) {
-          sources.add(reportsByName.get(srcName));
-          replacedReportNames.add(srcName);
-        }
-
-        AggregatedCoverageReport merged;
-        try {
-          merged = reportMerger.mergeReports(
-              mergedEntry.name(),
-              sources,
-              mergedEntry.perspectives(),
-              mergedEntry.perspectiveWeights()
+          CoverageReport report = coverageIngestionService.ingestArtifact(
+              reportFile.toFile(),
+              reportEntry.name(),
+              effectiveBasePath,
+              runDir,
+              reportEntry.type(),
+              reportEntry.perspectiveWeights()
           );
-        } catch (IllegalArgumentException e) {
-          throw new InvalidIngestionRequestException(e.getMessage(), e);
+          if (report == null) {
+            throw new InvalidIngestionRequestException(
+                "Failed to ingest report '" + reportEntry.name() + "' from " + reportEntry.reportPath());
+          }
+          groupBuilder.reportsAdd(report);
+          groupReports.add(report);
+          reportSummaries.add(new RunIngestionResponse.ReportSummary(
+              report.getName(), report.getType(), report.getCoverageValue()));
+          allReports.add(report);
+          reportsByName.put(reportEntry.name(), report);
+
+          double effectiveWeight = reportEntry.weight() != null ? reportEntry.weight() : 1.0;
+          if (reportEntry.weight() != null) {
+            hasGroupWeight = true;
+            hasAnyWeight = true;
+          }
+          groupWeights.add(effectiveWeight);
+          allReportWeights.add(effectiveWeight);
         }
 
-        aggregatedReports.add(merged);
-        if (mergedEntry.weight() != null) {
-          hasAnyWeight = true;
+        double groupCci = CciCalculator.computeTestGroupCci(
+            groupReports, hasGroupWeight ? groupWeights : null);
+        groupBuilder.cci(groupCci);
+
+        TestGroup persistedGroup = BulkPersistenceContext.buildTestGroup(groupBuilder);
+        persistedGroups.add(persistedGroup);
+        groupSummaries.add(new RunIngestionResponse.TestGroupSummary(
+            persistedGroup.getName(), persistedGroup.getCci(), reportSummaries));
+      }
+
+      // Build explicit AggregatedCoverageReports and track replaced source reports
+      List<AggregatedCoverageReport> aggregatedReports = new ArrayList<>();
+      List<RunIngestionResponse.MergedReportSummary> mergedSummaries = new ArrayList<>();
+      List<Double> aggregatedReportWeights = new ArrayList<>();
+      Set<String> replacedReportNames = new HashSet<>();
+
+      if (manifest.mergedReports() != null) {
+        for (IngestionManifest.MergedReportEntry mergedEntry : manifest.mergedReports()) {
+          List<CoverageReport> sources = new ArrayList<>(mergedEntry.sourceReports().size());
+          for (String srcName : mergedEntry.sourceReports()) {
+            sources.add(reportsByName.get(srcName));
+            replacedReportNames.add(srcName);
+          }
+
+          AggregatedCoverageReport merged;
+          try {
+            merged = reportMerger.mergeReports(
+                mergedEntry.name(),
+                sources,
+                mergedEntry.perspectives(),
+                mergedEntry.perspectiveWeights()
+            );
+          } catch (IllegalArgumentException e) {
+            throw new InvalidIngestionRequestException(e.getMessage(), e);
+          }
+
+          aggregatedReports.add(merged);
+          mergedSummaries.add(new RunIngestionResponse.MergedReportSummary(
+              merged.getName(), merged.getCoverageValue()));
+          if (mergedEntry.weight() != null) {
+            hasAnyWeight = true;
+          }
+          aggregatedReportWeights.add(mergedEntry.weight() != null ? mergedEntry.weight() : 1.0);
         }
-        aggregatedReportWeights.add(mergedEntry.weight() != null ? mergedEntry.weight() : 1.0);
       }
-    }
 
-    // Compute flat Run.cci: merged reports replace their constituent sourceReports
-    List<Double> runCciValues = new ArrayList<>();
-    List<Double> runCciWeights = new ArrayList<>();
-    for (int i = 0; i < allReports.size(); i++) {
-      CoverageReport report = allReports.get(i);
-      if (!replacedReportNames.contains(report.getName())) {
-        runCciValues.add(report.getCoverageValue());
-        runCciWeights.add(allReportWeights.get(i));
+      // Compute flat Run.cci: merged reports replace their constituent sourceReports
+      List<Double> runCciValues = new ArrayList<>();
+      List<Double> runCciWeights = new ArrayList<>();
+      for (int i = 0; i < allReports.size(); i++) {
+        CoverageReport report = allReports.get(i);
+        if (!replacedReportNames.contains(report.getName())) {
+          runCciValues.add(report.getCoverageValue());
+          runCciWeights.add(allReportWeights.get(i));
+        }
       }
-    }
-    for (int i = 0; i < aggregatedReports.size(); i++) {
-      runCciValues.add(aggregatedReports.get(i).getCoverageValue());
-      runCciWeights.add(aggregatedReportWeights.get(i));
-    }
+      for (int i = 0; i < aggregatedReports.size(); i++) {
+        runCciValues.add(aggregatedReports.get(i).getCoverageValue());
+        runCciWeights.add(aggregatedReportWeights.get(i));
+      }
 
-    double runCci = CciCalculator.computeRunCciFromValues(
-        runCciValues, hasAnyWeight ? runCciWeights : null);
+      double runCci = CciCalculator.computeRunCciFromValues(
+          runCciValues, hasAnyWeight ? runCciWeights : null);
 
-    LocalDateTime timestamp = manifest.timestamp() != null ? manifest.timestamp() : LocalDateTime.now();
-    RunBuilder runBuilder = CoverageDashboardManager.runBuilder()
-        .commitHash(manifest.commitHash())
-        .branchName(manifest.branchName())
-        .timestamp(timestamp)
-        .cci(runCci);
+      LocalDateTime timestamp = manifest.timestamp() != null ? manifest.timestamp() : LocalDateTime.now();
+      RunBuilder runBuilder = CoverageDashboardManager.runBuilder()
+          .commitHash(manifest.commitHash())
+          .branchName(manifest.branchName())
+          .timestamp(timestamp)
+          .cci(runCci);
 
-    for (TestGroup group : persistedGroups) {
-      runBuilder.testGroupsAdd(group);
+      for (TestGroup group : persistedGroups) {
+        runBuilder.testGroupsAdd(group);
+      }
+      for (AggregatedCoverageReport merged : aggregatedReports) {
+        runBuilder.aggregatedReportsAdd(merged);
+      }
+
+      Run run = BulkPersistenceContext.buildRun(runBuilder);
+      bulk.flush();
+      return new RunIngestionResponse(
+          run.getGemId(),
+          run.getCommitHash(),
+          run.getBranchName(),
+          run.getTimestamp(),
+          run.getCci(),
+          groupSummaries,
+          mergedSummaries
+      );
     }
-    for (AggregatedCoverageReport merged : aggregatedReports) {
-      runBuilder.aggregatedReportsAdd(merged);
-    }
-
-    return runBuilder.build().get();
   }
 
   /**
