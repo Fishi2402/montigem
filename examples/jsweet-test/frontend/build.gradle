@@ -87,6 +87,10 @@ if(project.hasProperty('coverage')){
     createSourceMaps.set(true)
   }
 
+  tasks.named('gui2java'){
+    templateSourceMapping.set('INCLUDE_SOURCES')
+  }
+
   tasks.register('jacocoUmlpJava2ts', JacocoReport){
     dependsOn test
     executionData.setFrom(file("$destFileUmlpJava2ts"))
@@ -143,53 +147,63 @@ if(project.hasProperty('coverage')){
     ))
   }
 
-  tasks.register('relativizeCoveragePaths') {
-    group 'verification'
-    dependsOn generateC8Report
-    description 'Relativizes the coverage paths in the coverage report'
+  def rawCoverageDir = layout.buildDirectory.dir('app/coverage-raw')
+  def rawCoverageFile = layout.buildDirectory.file('app/coverage-raw/coverage-final.json')
+  def finalCoverageFile = layout.buildDirectory.file('app/coverage/coverage-final.json')
+  def c8TempDir = layout.buildDirectory.dir('reports/coverage')
 
-    doLast {
-      def rootDir = rootProject.projectDir
-      def coverageFile = file("${projectDir}/build/app/coverage/coverage-final.json")
-      def tempFile = file("${projectDir}/build/app/coverage/coverage-final-temp.json")
-      if (coverageFile.exists()) {
-        def winPathEscaped = java.util.regex.Pattern.quote(rootDir.absolutePath.replace('\\', '\\\\'))
-        def unixPathEscaped = java.util.regex.Pattern.quote(rootDir.absolutePath.replace('\\', '/'))
-
-        def pathRegex = ~/(?i)("${winPathEscaped}(\\\\+|\/)|\/|${unixPathEscaped}[\/\\])/
-
-        tempFile.withWriter("UTF-8") { writer ->
-          coverageFile.eachLine("UTF-8") { line ->
-            def updatedLine = line.replaceAll(pathRegex, '"./').replaceAll('\\\\\\\\', '/')
-            writer.println(updatedLine)
-          }
-        }
-        if (tempFile.exists()) {
-          coverageFile.delete()
-          tempFile.renameTo(coverageFile)
-        }
-      } else {
-        println "Coverage file not found at ${coverageFile.absolutePath}"
-      }
-    }
-  }
-
-  tasks.register('generateC8Report', NpxTask){
+  tasks.register('generateC8Report', NpxTask) {
     dependsOn tasks.named('test')
-    finalizedBy relativizeCoveragePaths
-    group 'verification'
-    description 'Generates ts-coverage report using c8'
+    group = 'verification'
+    description = 'Generates ts-coverage report using c8'
+
+    inputs.dir(c8TempDir)
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .optional()
+    outputs.file(rawCoverageFile)
 
     workingDir = file("${projectDir}/build/app")
-    def tempDir = file("${projectDir}/build/reports/coverage")
     command = 'c8'
     args = [
         'report',
-        "--temp-directory=${tempDir}",
+        "--temp-directory=${c8TempDir.get().asFile.absolutePath}",
+        "--reports-dir=${rawCoverageDir.get().asFile.absolutePath}",
         '--reporter=json',
         '--include=**/gui2java2ts/**',
         '--include=**/umlpJava2ts/**',
         '--exclude-after-remap=true'
     ]
+  }
+
+  tasks.register('relativizeCoveragePaths') {
+    group = 'verification'
+    dependsOn tasks.named('generateC8Report')
+    description = 'Relativizes the coverage paths in the coverage report'
+
+    inputs.file(rawCoverageFile)
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('rootDirPath', rootProject.projectDir.absolutePath)
+    outputs.file(finalCoverageFile)
+
+    doLast {
+      def srcFile = rawCoverageFile.get().asFile
+      def outFile = finalCoverageFile.get().asFile
+      if (!srcFile.exists()) {
+        logger.warn("Coverage file not found at {}", srcFile.absolutePath)
+        return
+      }
+
+      outFile.parentFile.mkdirs()
+      def rootDir = rootProject.projectDir
+      def winPathEscaped = java.util.regex.Pattern.quote(rootDir.absolutePath.replace('\\', '\\\\'))
+      def unixPathEscaped = java.util.regex.Pattern.quote(rootDir.absolutePath.replace('\\', '/'))
+      def pathRegex = ~/(?i)("${winPathEscaped}(\\\\+|\/)|\/|${unixPathEscaped}[\/\\])/
+
+      outFile.withWriter('UTF-8') { writer ->
+        srcFile.eachLine('UTF-8') { line ->
+          writer.println(line.replaceAll(pathRegex, '"./').replaceAll('\\\\\\\\', '/'))
+        }
+      }
+    }
   }
 }
