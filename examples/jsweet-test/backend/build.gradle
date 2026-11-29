@@ -44,3 +44,9 @@ dependencies {
 tasks.named("generateTestInfrastructure", UMLP2TestInfrastructureTask) {
   usePlaywright.set(true)
 }
+
+if(project.hasProperty('coverage')){
+  tasks.named('umlp2java'){
+    templateSourceMapping.set('INCLUDE_SOURCES')
+  }
+}

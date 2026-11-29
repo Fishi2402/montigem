@@ -111,3 +111,9 @@ tasks.register("slowtest", Test) {
   shouldRunAfter test
   dependsOn npmInstall
 }
+
+if(project.hasProperty('coverage')){
+  tasks.named('gui2java'){
+    templateSourceMapping.set('INCLUDE_SOURCES')
+  }
+}
