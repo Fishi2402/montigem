@@ -392,6 +392,56 @@ public class RunIngestionServiceTest extends CoverageDashboardMockTestSetup {
     }
   }
 
+  @Test
+  void rejectsDuplicateCommitHashAndCleansUpStagingDir() throws IOException {
+    String manifest = """
+        {
+          "commitHash": "dupcommit123",
+          "branchName": "main",
+          "timestamp": "2026-11-29T22:20:00",
+          "testGroups": [
+            {
+              "name": "g",
+              "reports": [
+                { "name": "R1", "type": "GENERATOR_UNIT_TEST", "reportPath": "r1.xml", "basePath": "src" }
+              ]
+            }
+          ]
+        }
+        """;
+    String jacocoXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <report name="demo">
+          <package name="pkg">
+            <sourcefile name="Demo.java">
+              <line nr="1" mi="0" ci="3" mb="0" cb="0"/>
+              <counter type="INSTRUCTION" missed="0" covered="3"/>
+              <counter type="BRANCH" missed="0" covered="0"/>
+              <counter type="LINE" missed="0" covered="1"/>
+            </sourcefile>
+          </package>
+        </report>
+        """;
+    byte[] zip = createZip(Map.of(
+        "manifest.json", manifest,
+        "r1.xml", jacocoXml,
+        "src/pkg/Demo.java", "package pkg; class Demo {}"
+    ));
+
+    MockMultipartFile firstUpload = new MockMultipartFile("artifact", "first.zip", "application/zip", zip);
+    RunIngestionResponse firstResponse = runIngestionService.ingestArchive(firstUpload);
+
+    MockMultipartFile secondUpload = new MockMultipartFile("artifact", "second.zip", "application/zip", zip);
+    DuplicateRunException ex = assertThrows(
+        DuplicateRunException.class, () -> runIngestionService.ingestArchive(secondUpload));
+    assertEquals("dupcommit123", ex.getCommitHash());
+    assertEquals(firstResponse.runId(), ex.getExistingRunId());
+
+    try (var dirs = Files.list(storageDir)) {
+      assertEquals(1, dirs.count(), "Rejected duplicate push must clean up its staging directory");
+    }
+  }
+
   private static byte[] createZip(Map<String, String> entries) throws IOException {
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     try (ZipOutputStream zos = new ZipOutputStream(baos)) {

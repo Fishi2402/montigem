@@ -44,7 +44,9 @@ public class GetCciTrajectory extends GetCciTrajectoryTOP {
   protected Optional<GemLineChartData> calculateCciTrajectory() {
     GemList<Run> runs = CoverageDashboardManager.getRunList();
     List<Run> sortedRuns = runs.stream()
-        .sorted(Comparator.comparing(Run::getTimestamp, Comparator.nullsFirst(Comparator.naturalOrder())))
+        .sorted(Comparator
+            .comparing(Run::getTimestamp, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparingLong(Run::getGemId))
         .toList();
 
     List<String> labels = new ArrayList<>(sortedRuns.size());

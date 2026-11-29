@@ -24,7 +24,10 @@ public class GetAllRuns extends GetAllRunsTOP {
   @BackendOnly(BackendOnlyModes.THROW_ERROR)
   protected List<Run> getAllRunsSorted() {
     return CoverageDashboardManager.getRunList().stream()
-        .sorted(Comparator.comparing(Run::getTimestamp, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
+        .sorted(Comparator
+            .comparing(Run::getTimestamp, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparingLong(Run::getGemId)
+            .reversed())
         .toList();
   }
 }

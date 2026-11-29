@@ -4,6 +4,7 @@ import coveragedashboard.CoverageDashboardManager;
 import coveragedashboard.CoverageLine;
 import coveragedashboard.CoverageMetrics;
 import coveragedashboard.CoverageModule;
+import coveragedashboard.CoverageModuleBuilder;
 import coveragedashboard.CoverageSourceFile;
 import coveragedashboard.CoverageSourceFileBuilder;
 import coveragedashboard.MeasuredLine;
@@ -13,9 +14,9 @@ import coveragedashboard.UnmappedLineBuilder;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,31 +25,35 @@ import java.util.stream.Collectors;
 
 class CoverageModuleAggregator {
 
-  public CoverageModule groupFilesInModules(List<CoverageSourceFile> flatFiles){
+  private static final class ModuleNode {
+    final String name;
+    final List<CoverageSourceFile> files = new ArrayList<>();
+    final Map<String, ModuleNode> children = new LinkedHashMap<>();
 
-    // Create root module
-    CoverageModule root = getEmptyModule("");
+    ModuleNode(String name) {
+      this.name = name;
+    }
+  }
+
+  public CoverageModule groupFilesInModules(List<CoverageSourceFile> flatFiles){
+    ModuleNode rootNode = new ModuleNode("");
 
     for(CoverageSourceFile file : flatFiles){
       Path path = Paths.get(file.getPath());
       Path parentPath = path.getParent();
 
-      CoverageModule currentModule = root;
+      ModuleNode currentNode = rootNode;
       if(parentPath != null){
-        // walk down path and create submodules on the way if necessary
         for(int i = 0; i < parentPath.getNameCount(); i++){
           String name = parentPath.getName(i).toString();
-          currentModule = getOrCreateSubModule(currentModule, name);
+          currentNode = currentNode.children.computeIfAbsent(name, ModuleNode::new);
         }
       }
 
-      currentModule.addSourceFiles(file);
+      currentNode.files.add(file);
     }
 
-    // roll up metrics from bottom to top
-    calculateMetricsRecursively(root);
-
-    return root;
+    return materializeModuleTree(rootNode);
   }
 
   public CoverageModule groupDependentFilesByExtension(String extension, List<CoverageSourceFile> flatFiles){
@@ -168,16 +173,16 @@ class CoverageModuleAggregator {
     }
     Set<CoverageLine> mergedLines = new HashSet<>();
     for(MeasuredLineBuilder lineBuilder : mergedLinesBuilder.values()){
-      mergedLines.add(lineBuilder.build().get());
+      mergedLines.add(BulkPersistenceContext.buildMeasuredLine(lineBuilder));
     }
     for(UnmappedLineBuilder builder : unmappedLinesBuilder.values()){
-      mergedLines.add(builder.build().get());
+      mergedLines.add(BulkPersistenceContext.buildUnmappedLine(builder));
     }
 
     CoverageMetrics metrics = calculateMetrics(mergedLines);
     mergedBuilder.metrics(metrics);
     mergedBuilder.lines(mergedLines);
-    return mergedBuilder.build().get();
+    return BulkPersistenceContext.buildCoverageSourceFile(mergedBuilder);
   }
 
   private CoverageMetrics calculateMetrics(Set<CoverageLine> lines){
@@ -212,19 +217,19 @@ class CoverageModuleAggregator {
       }
     }
 
-    return CoverageDashboardManager.coverageMetricsBuilder()
-        .coveredInstructions(coveredInstructions)
-        .missedInstructions(missedInstructions)
-        .coveredBranches(coveredBranches)
-        .missedBranches(missedBranches)
-        .coveredLines(coveredLines)
-        .partialLines(partialLines)
-        .missedLines(missedLines)
-        .unmappedLines(unmappedLines)
-        .build().get();
+    return BulkPersistenceContext.buildCoverageMetrics(
+        CoverageDashboardManager.coverageMetricsBuilder()
+            .coveredInstructions(coveredInstructions)
+            .missedInstructions(missedInstructions)
+            .coveredBranches(coveredBranches)
+            .missedBranches(missedBranches)
+            .coveredLines(coveredLines)
+            .partialLines(partialLines)
+            .missedLines(missedLines)
+            .unmappedLines(unmappedLines));
   }
 
-  private void calculateMetricsRecursively(CoverageModule node){
+  private CoverageModule materializeModuleTree(ModuleNode node){
     int coveredInstructions = 0;
     int missedInstructions = 0;
     int coveredBranches = 0;
@@ -234,59 +239,61 @@ class CoverageModuleAggregator {
     int missedLines = 0;
     int unmappedLines = 0;
 
-    // Add metrics from files on this module
-    for(CoverageSourceFile file : node.getSourceFilesList()){
-      coveredInstructions += file.getMetrics().getCoveredInstructions();
-      missedInstructions += file.getMetrics().getMissedInstructions();
-      coveredBranches += file.getMetrics().getCoveredBranches();
-      missedBranches += file.getMetrics().getMissedBranches();
-      coveredLines += file.getMetrics().getCoveredLines();
-      partialLines += file.getMetrics().getPartialLines();
-      missedLines += file.getMetrics().getMissedLines();
-      unmappedLines += file.getMetrics().getUnmappedLines();
+    List<CoverageModule> builtSubModules = new ArrayList<>(node.children.size());
+    for(ModuleNode child : node.children.values()){
+      CoverageModule subModule = materializeModuleTree(child);
+      builtSubModules.add(subModule);
+      CoverageMetrics subMetrics = subModule.getMetrics();
+      coveredInstructions += subMetrics.getCoveredInstructions();
+      missedInstructions += subMetrics.getMissedInstructions();
+      coveredBranches += subMetrics.getCoveredBranches();
+      missedBranches += subMetrics.getMissedBranches();
+      partialLines += subMetrics.getPartialLines();
+      coveredLines += subMetrics.getCoveredLines();
+      missedLines += subMetrics.getMissedLines();
+      unmappedLines += subMetrics.getUnmappedLines();
     }
 
-    // Get metrics of submodules
-    for(CoverageModule subModule : node.getSubModulesList()){
-      calculateMetricsRecursively(subModule);
-      coveredInstructions += subModule.getMetrics().getCoveredInstructions();
-      missedInstructions += subModule.getMetrics().getMissedInstructions();
-      coveredBranches += subModule.getMetrics().getCoveredBranches();
-      missedBranches += subModule.getMetrics().getMissedBranches();
-      partialLines += subModule.getMetrics().getPartialLines();
-      coveredLines += subModule.getMetrics().getCoveredLines();
-      missedLines += subModule.getMetrics().getMissedLines();
-      unmappedLines += subModule.getMetrics().getUnmappedLines();
+    for(CoverageSourceFile file : node.files){
+      CoverageMetrics fileMetrics = file.getMetrics();
+      coveredInstructions += fileMetrics.getCoveredInstructions();
+      missedInstructions += fileMetrics.getMissedInstructions();
+      coveredBranches += fileMetrics.getCoveredBranches();
+      missedBranches += fileMetrics.getMissedBranches();
+      coveredLines += fileMetrics.getCoveredLines();
+      partialLines += fileMetrics.getPartialLines();
+      missedLines += fileMetrics.getMissedLines();
+      unmappedLines += fileMetrics.getUnmappedLines();
     }
 
-    // Update own metrics
-    node.getMetrics().setCoveredInstructions(coveredInstructions);
-    node.getMetrics().setMissedInstructions(missedInstructions);
-    node.getMetrics().setCoveredBranches(coveredBranches);
-    node.getMetrics().setMissedBranches(missedBranches);
-    node.getMetrics().setCoveredLines(coveredLines);
-    node.getMetrics().setPartialLines(partialLines);
-    node.getMetrics().setMissedLines(missedLines);
-    node.getMetrics().setUnmappedLines(unmappedLines);
-  }
+    CoverageMetrics moduleMetrics = BulkPersistenceContext.buildCoverageMetrics(
+        CoverageDashboardManager.coverageMetricsBuilder()
+            .coveredInstructions(coveredInstructions)
+            .missedInstructions(missedInstructions)
+            .coveredBranches(coveredBranches)
+            .missedBranches(missedBranches)
+            .coveredLines(coveredLines)
+            .partialLines(partialLines)
+            .missedLines(missedLines)
+            .unmappedLines(unmappedLines));
 
-  private CoverageModule getOrCreateSubModule(CoverageModule currentModule, String name){
-    // Check it if already exists as child
-    for(CoverageModule child : currentModule.getSubModulesList()){
-      if(child.getName().equals(name)){
-        return child;
-      }
+    CoverageModuleBuilder moduleBuilder = CoverageDashboardManager.coverageModuleBuilder()
+        .name(node.name)
+        .metrics(moduleMetrics);
+
+    for(CoverageSourceFile file : node.files){
+      moduleBuilder.sourceFilesAdd(file);
     }
-    // Create new submodule, add to parent and return it
-    CoverageModule subModule = getEmptyModule(name);
-    currentModule.addSubModules(subModule);
-    return subModule;
+    for(CoverageModule subModule : builtSubModules){
+      moduleBuilder.subModulesAdd(subModule);
+    }
+
+    return BulkPersistenceContext.buildCoverageModule(moduleBuilder);
   }
 
   private CoverageModule getEmptyModule(String name){
-    return CoverageDashboardManager.coverageModuleBuilder()
-        .name(name)
-        .metrics(CoverageDashboardManager.coverageMetricsBuilder()
+    CoverageMetrics emptyMetrics = BulkPersistenceContext.buildCoverageMetrics(
+        CoverageDashboardManager.coverageMetricsBuilder()
             .coveredInstructions(0)
             .missedInstructions(0)
             .coveredBranches(0)
@@ -294,9 +301,11 @@ class CoverageModuleAggregator {
             .coveredLines(0)
             .partialLines(0)
             .missedLines(0)
-            .unmappedLines(0)
-            .build().get()
-        ).build().get();
+            .unmappedLines(0));
+    return BulkPersistenceContext.buildCoverageModule(
+        CoverageDashboardManager.coverageModuleBuilder()
+            .name(name)
+            .metrics(emptyMetrics));
   }
 
 
