@@ -89,6 +89,7 @@ class IngestionEndpointTest {
 
     mockMvc.perform(multipart("/v1/runs").file(artifact))
         .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("urn:montigem:coverage:invalid-artifact"))
         .andExpect(jsonPath("$.title").value("Invalid Coverage Artifact"))
         .andExpect(jsonPath("$.detail").value("Archive must contain a 'manifest.json' file at its root."));
   }
@@ -97,6 +98,7 @@ class IngestionEndpointTest {
   void postRunsReturnsBadRequestWhenArtifactPartIsMissing() throws Exception {
     mockMvc.perform(multipart("/v1/runs").contentType(MediaType.MULTIPART_FORM_DATA))
         .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("urn:montigem:coverage:missing-artifact-part"))
         .andExpect(jsonPath("$.title").value("Missing Required Multipart Field"));
   }
 
@@ -110,6 +112,7 @@ class IngestionEndpointTest {
 
     mockMvc.perform(multipart("/v1/runs").file(artifact))
         .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("urn:montigem:coverage:duplicate-run"))
         .andExpect(jsonPath("$.title").value("Duplicate Commit Run"))
         .andExpect(jsonPath("$.detail").value("A coverage run for commit 'abc123' already exists (runId=42)."))
         .andExpect(jsonPath("$.properties.commitHash").value("abc123"))
