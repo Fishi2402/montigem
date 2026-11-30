@@ -3,10 +3,11 @@
     Benchmarks coverage bundle packaging, archive footprint, and upload/ingestion latency.
 
 .DESCRIPTION
-    Executes `:examples:coverage-dashboard:packageCoverageBundle --rerun`, inspects the
-    resulting ZIP archive to measure compressed and uncompressed footprints (matching
-    server-side extraction), and benchmarks `:examples:coverage-dashboard:uploadCoverageBundle --rerun`
-    (with `-x packageCoverageBundle` to exclude packaging/input-hashing overhead).
+    Optionally prepares upstream coverage artifacts once (`-Pcoverage`), then runs paired
+    pack -> upload iterations (`Warmups + Runs`). Each iteration generates a fresh unique
+    40-character hex commit hash passed via `-Pcoverage.commitHash=<hash>` so repeated
+    uploads never collide with the duplicate-commit guard. Packaging and upload/ingestion
+    durations are timed and reported separately.
 
 .PARAMETER PackageTask
     Gradle task that builds the coverage bundle
@@ -24,13 +25,14 @@
     Optional override for -Pcoverage.uploadUrl (task defaults to http://localhost:8081/umlp/api/v1/runs).
 
 .PARAMETER Warmups
-    Number of warm-up upload runs discarded before measurement (default: 1).
+    Number of warm-up pack + upload iterations discarded before measurement (default: 1).
 
 .PARAMETER Runs
-    Number of measured upload runs (default: 5).
+    Number of measured pack + upload iterations (default: 5).
 
-.PARAMETER SkipPackage
-    Skip running the packaging task and benchmark an existing ZIP archive at -ZipPath.
+.PARAMETER SkipPrepare
+    Skip the initial untimed `-Pcoverage` preparation step (assumes coverage reports and
+    source maps already exist on disk).
 
 .PARAMETER CsvPath
     Optional file path to export the summary metrics as CSV (invariant culture).
@@ -55,7 +57,7 @@ param(
     [ValidateRange(1, 100)]
     [int]$Runs = 5,
 
-    [switch]$SkipPackage,
+    [switch]$SkipPrepare,
 
     [string]$CsvPath
 )
@@ -65,10 +67,42 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 
 function Format-Inv {
     param([double]$Value, [string]$Format = "0.000")
     return [string]::Format($inv, "{0:$Format}", $Value)
+}
+
+function New-CommitHash {
+    $bytes = New-Object byte[] 20
+    $rng.GetBytes($bytes)
+    return ([System.BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
+}
+
+function Get-Stats {
+    param([System.Collections.Generic.List[double]]$Samples)
+
+    $count = $Samples.Count
+    $sorted = $Samples | Sort-Object
+    $mean = ($Samples | Measure-Object -Average).Average
+    $median = if ($count % 2 -eq 0) {
+        ($sorted[($count / 2) - 1] + $sorted[$count / 2]) / 2.0
+    } else {
+        $sorted[[math]::Floor($count / 2)]
+    }
+
+    $stdDev = 0.0
+    if ($count -gt 1) {
+        $sumSq = ($Samples | ForEach-Object { [math]::Pow($_ - $mean, 2) } | Measure-Object -Sum).Sum
+        $stdDev = [math]::Sqrt($sumSq / ($count - 1))
+    }
+
+    return [PSCustomObject]@{
+        Mean   = $mean
+        Median = $median
+        StdDev = $stdDev
+    }
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
@@ -80,117 +114,128 @@ if (-not (Test-Path $gradleWrapper)) {
 # Resolve ZipPath relative to repo root if not already absolute
 $resolvedZipPath = if ([System.IO.Path]::IsPathRooted($ZipPath)) { $ZipPath } else { Join-Path $repoRoot $ZipPath }
 
-# 0. Ensure coverage artifacts & .map files are present and up-to-date (untimed)
-if (-not $SkipPackage) {
-    Write-Host "`n[Prepare] Ensuring coverage artifacts exist: $gradleWrapper -p $repoRoot $PackageTask -Pcoverage" -ForegroundColor Cyan
-    & $gradleWrapper -p $repoRoot $PackageTask "-Pcoverage" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE during coverage preparation."
-    }
-}
-
-# 1. Package coverage bundle (optional)
-$packageTimeSec = $null
-if (-not $SkipPackage) {
-    Write-Host "`n[Package] Running: $gradleWrapper $PackageTask --rerun" -ForegroundColor Cyan
-    $swPack = [System.Diagnostics.Stopwatch]::StartNew()
-    & $gradleWrapper -p $repoRoot $PackageTask "-Pcoverage --rerun" | Out-Null
-    $swPack.Stop()
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE during '$PackageTask'."
-    }
-
-    $packageTimeSec = $swPack.Elapsed.TotalSeconds
-    Write-Host ("  Completed in {0} s" -f (Format-Inv $packageTimeSec)) -ForegroundColor DarkGray
-}
-
-# 2. Inspect compressed & uncompressed archive footprint
-if (-not (Test-Path $resolvedZipPath)) {
-    throw "Coverage bundle not found at '$resolvedZipPath'."
-}
-$zipFile = Get-Item $resolvedZipPath
-$compressedBytes = $zipFile.Length
-
-$archive = [System.IO.Compression.ZipFile]::OpenRead($zipFile.FullName)
 try {
-    $entryCount        = $archive.Entries.Count
-    $uncompressedBytes = ($archive.Entries | Measure-Object -Property Length -Sum).Sum
+    # 0. Ensure coverage artifacts & .map files are present and up-to-date (untimed)
+    if (-not $SkipPrepare) {
+        Write-Host "`n[Prepare] Ensuring coverage artifacts exist: $gradleWrapper -p $repoRoot $PackageTask -Pcoverage" -ForegroundColor Cyan
+        & $gradleWrapper -p $repoRoot $PackageTask "-Pcoverage" | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gradle exited with code $LASTEXITCODE during coverage preparation."
+        }
+    }
+
+    $uploadArgs = @($UploadTask, "--rerun", "-x", $PackageTask)
+    if ($UploadUrl) {
+        $uploadArgs += "-Pcoverage.uploadUrl=$UploadUrl"
+    }
+
+    # 1. Warm-up iterations (paired pack -> upload, each with a fresh commit hash)
+    if ($Warmups -gt 0) {
+        Write-Host "`n[Warm-up] Running $Warmups paired pack -> upload iteration(s)..." -ForegroundColor Cyan
+        for ($i = 1; $i -le $Warmups; $i++) {
+            $commitHash = New-CommitHash
+            $shortHash = $commitHash.Substring(0, 8)
+            Write-Host ("  Warm-up {0,2}/{1} [{2}]: packing & uploading..." -f $i, $Warmups, $shortHash) -ForegroundColor DarkGray
+
+            & $gradleWrapper -p $repoRoot $PackageTask "--rerun" "-Pcoverage.commitHash=$commitHash" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($PackageTask)."
+            }
+
+            & $gradleWrapper -p $repoRoot @uploadArgs | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($UploadTask)."
+            }
+        }
+    }
+
+    # 2. Measured iterations (paired pack -> upload, each with a fresh commit hash)
+    Write-Host "`n[Benchmark] Running $Runs measured paired pack -> upload iteration(s)..." -ForegroundColor Cyan
+    $packageSamples = New-Object System.Collections.Generic.List[double]
+    $uploadSamples  = New-Object System.Collections.Generic.List[double]
+
+    $entryCount        = $null
+    $compressedMB      = $null
+    $uncompressedMB    = $null
+    $compressionRatio  = $null
+
+    for ($i = 1; $i -le $Runs; $i++) {
+        $commitHash = New-CommitHash
+        $shortHash = $commitHash.Substring(0, 8)
+
+        $swPack = [System.Diagnostics.Stopwatch]::StartNew()
+        & $gradleWrapper -p $repoRoot $PackageTask "--rerun" "-Pcoverage.commitHash=$commitHash" | Out-Null
+        $swPack.Stop()
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gradle exited with code $LASTEXITCODE during run $i ($PackageTask)."
+        }
+
+        if ($null -eq $entryCount) {
+            if (-not (Test-Path $resolvedZipPath)) {
+                throw "Coverage bundle not found at '$resolvedZipPath'."
+            }
+            $zipFile = Get-Item $resolvedZipPath
+            $compressedBytes = $zipFile.Length
+
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($zipFile.FullName)
+            try {
+                $entryCount        = $archive.Entries.Count
+                $uncompressedBytes = ($archive.Entries | Measure-Object -Property Length -Sum).Sum
+            } finally {
+                $archive.Dispose()
+            }
+
+            $compressedMB     = $compressedBytes / 1MB
+            $uncompressedMB   = $uncompressedBytes / 1MB
+            $compressionRatio = if ($compressedBytes -gt 0) { $uncompressedBytes / $compressedBytes } else { 0.0 }
+
+            Write-Host ("  [Archive] {0}: {1} entries, {2} MB compressed, {3} MB uncompressed ({4}x)" -f `
+                $zipFile.Name, $entryCount, (Format-Inv $compressedMB "0.00"), (Format-Inv $uncompressedMB "0.00"), (Format-Inv $compressionRatio "0.00")) -ForegroundColor DarkGray
+        }
+
+        $swUpload = [System.Diagnostics.Stopwatch]::StartNew()
+        & $gradleWrapper -p $repoRoot @uploadArgs | Out-Null
+        $swUpload.Stop()
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gradle exited with code $LASTEXITCODE during run $i ($UploadTask)."
+        }
+
+        $packSec   = $swPack.Elapsed.TotalSeconds
+        $uploadSec = $swUpload.Elapsed.TotalSeconds
+        $packageSamples.Add($packSec)
+        $uploadSamples.Add($uploadSec)
+
+        Write-Host ("  Run     {0,2}/{1} [{2}]: package = {3,7} s | upload = {4,7} s" -f `
+            $i, $Runs, $shortHash, (Format-Inv $packSec), (Format-Inv $uploadSec))
+    }
+
+    # 3. Compute separate summary statistics for packing and uploading
+    $packStats   = Get-Stats -Samples $packageSamples
+    $uploadStats = Get-Stats -Samples $uploadSamples
+
+    $summary = [PSCustomObject]@{
+        Runs             = $Runs
+        ZipEntries       = $entryCount
+        Compressed_MB    = Format-Inv $compressedMB "0.00"
+        Uncompressed_MB  = Format-Inv $uncompressedMB "0.00"
+        CompressionRatio = "$(Format-Inv $compressionRatio '0.00')x"
+        PackageMean_s    = Format-Inv $packStats.Mean
+        PackageMedian_s  = Format-Inv $packStats.Median
+        PackageStdDev_s  = Format-Inv $packStats.StdDev
+        UploadMean_s     = Format-Inv $uploadStats.Mean
+        UploadMedian_s   = Format-Inv $uploadStats.Median
+        UploadStdDev_s   = Format-Inv $uploadStats.StdDev
+    }
+
+    Write-Host "`n==================== Benchmark Summary ====================" -ForegroundColor Green
+    $summary | Format-List
+
+    if ($CsvPath) {
+        $summary | Export-Csv -Path $CsvPath -NoTypeInformation -Encoding UTF8
+        Write-Host "Saved results to $CsvPath" -ForegroundColor Green
+    }
 } finally {
-    $archive.Dispose()
-}
-
-$compressedMB     = $compressedBytes / 1MB
-$uncompressedMB   = $uncompressedBytes / 1MB
-$compressionRatio = if ($compressedBytes -gt 0) { $uncompressedBytes / $compressedBytes } else { 0.0 }
-
-Write-Host "`n[Archive] $($zipFile.Name)" -ForegroundColor Cyan
-Write-Host ("  Entries:      {0}" -f $entryCount)
-Write-Host ("  Compressed:   {0} MB" -f (Format-Inv $compressedMB "0.00"))
-Write-Host ("  Uncompressed: {0} MB ({1}x ratio)" -f (Format-Inv $uncompressedMB "0.00"), (Format-Inv $compressionRatio "0.00"))
-
-# 3. Benchmark upload + synchronous REST ingestion via Gradle task
-$uploadArgs = @($UploadTask, "--rerun", "-x", $PackageTask)
-if ($UploadUrl) {
-    $uploadArgs += "-Pcoverage.uploadUrl=$UploadUrl"
-}
-
-Write-Host "`n[Upload & Ingest] Running: $gradleWrapper $($uploadArgs -join ' ') ($Warmups warm-up + $Runs measured runs)" -ForegroundColor Cyan
-
-for ($i = 1; $i -le $Warmups; $i++) {
-    Write-Host ("  Warm-up {0,2}/{1}..." -f $i, $Warmups) -ForegroundColor DarkGray
-    & $gradleWrapper @uploadArgs | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($UploadTask)."
-    }
-}
-
-$samples = New-Object System.Collections.Generic.List[double]
-for ($i = 1; $i -le $Runs; $i++) {
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    & $gradleWrapper -p $repoRoot @uploadArgs | Out-Null
-    $sw.Stop()
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE during run $i ($UploadTask)."
-    }
-
-    $elapsed = $sw.Elapsed.TotalSeconds
-    $samples.Add($elapsed)
-    Write-Host ("  Run     {0,2}/{1}: {2,7} s" -f $i, $Runs, (Format-Inv $elapsed))
-}
-
-# 4. Compute summary statistics (sample standard deviation if Runs > 1)
-$sorted = $samples | Sort-Object
-$mean   = ($samples | Measure-Object -Average).Average
-$median = if ($Runs % 2 -eq 0) {
-    ($sorted[($Runs / 2) - 1] + $sorted[$Runs / 2]) / 2.0
-} else {
-    $sorted[[math]::Floor($Runs / 2)]
-}
-
-$stdDev = 0.0
-if ($Runs -gt 1) {
-    $sumSq  = ($samples | ForEach-Object { [math]::Pow($_ - $mean, 2) } | Measure-Object -Sum).Sum
-    $stdDev = [math]::Sqrt($sumSq / ($Runs - 1))
-}
-
-$summary = [PSCustomObject]@{
-    PackageTime_s    = if ($null -ne $packageTimeSec) { Format-Inv $packageTimeSec } else { "-" }
-    ZipEntries       = $entryCount
-    Compressed_MB    = Format-Inv $compressedMB "0.00"
-    Uncompressed_MB  = Format-Inv $uncompressedMB "0.00"
-    CompressionRatio = "$(Format-Inv $compressionRatio '0.00')x"
-    IngestRuns       = $Runs
-    IngestMean_s     = Format-Inv $mean
-    IngestMedian_s   = Format-Inv $median
-    IngestStdDev_s   = Format-Inv $stdDev
-}
-
-Write-Host "`n==================== Ingestion Summary ====================" -ForegroundColor Green
-$summary | Format-List
-
-if ($CsvPath) {
-    $summary | Export-Csv -Path $CsvPath -Encoding UTF8
-    Write-Host "Saved results to $CsvPath" -ForegroundColor Green
+    $rng.Dispose()
 }
