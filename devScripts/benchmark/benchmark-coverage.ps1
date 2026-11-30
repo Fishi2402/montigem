@@ -22,16 +22,19 @@
 .PARAMETER Mode
     Which configuration(s) to run: Both, Baseline, or Coverage (default: Both).
 
+.PARAMETER CoverageArgs
+    One or more extra Gradle arguments passed in Coverage mode (default: -Pcoverage).
+
 .PARAMETER CsvPath
     Optional file path to export the summary results as CSV.
 
 .EXAMPLE
-    .\scripts\benchmark-coverage.ps1
+    .\devScripts\benchmark\benchmark-coverage.ps1
     Benchmarks both umlpJava2ts and guiJava2ts (baseline vs. -Pcoverage).
 
 .EXAMPLE
-    .\scripts\benchmark-coverage.ps1 -Tasks umlpJava2ts -Runs 10 -CsvPath results.csv
-    Benchmarks umlpJava2ts and writes the summary table to results.csv.
+    .\devScripts\benchmark\benchmark-coverage.ps1 -Tasks ":examples:jsweet-test:backend:umlp2java" -CoverageArgs "-Pumlp.templateSourceMapping=include_sources" -CsvPath results.csv
+    Benchmarks umlp2java without vs. with templateSourceMapping=include_sources and writes results.csv.
 #>
 
 [CmdletBinding()]
@@ -47,6 +50,9 @@ param(
 
     [ValidateSet("Both", "Baseline", "Coverage")]
     [string]$Mode = "Both",
+
+    [ValidateNotNullOrEmpty()]
+    [string[]]$CoverageArgs = @("-Pcoverage"),
 
     [string]$CsvPath
 )
@@ -68,7 +74,7 @@ function Invoke-TaskBenchmark {
 
     $label = if ($WithCoverage) { "Coverage" } else { "Baseline" }
     $argsList = @($TaskName, "--rerun")
-    if ($WithCoverage) { $argsList += "-Pcoverage" }
+    if ($WithCoverage) { $argsList += $CoverageArgs }
 
     Write-Host "`n[$TaskName | $label] Running: $gradleWrapper $($argsList -join ' ')" -ForegroundColor Cyan
 
