@@ -61,9 +61,49 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 # Resolve Gradle wrapper cross-platform (Windows PowerShell & pwsh on Linux/macOS)
-$gradleWrapper = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".\gradlew.bat" } else { "./gradlew" }
-if (-not (Test-Path $gradleWrapper)) {
-    throw "Gradle wrapper '$gradleWrapper' not found. Run this script from the repository root."
+$isWinHost = ($env:OS -eq "Windows_NT") -or [bool](Get-Variable -Name IsWindows -ValueOnly -ErrorAction SilentlyContinue)
+$gradleWrapper = if ($isWinHost) { (Resolve-Path ".\gradlew.bat").Path } else { (Resolve-Path "./gradlew").Path }
+$repoRoot = (Get-Location).Path
+
+function Invoke-Gradle {
+    param(
+        [string[]]$GradleArgs,
+        [string]$ContextLabel
+    )
+
+    $stdoutLog = [System.IO.Path]::GetTempFileName()
+    $stderrLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $fullArgs = @($GradleArgs) + @("--console=plain")
+        if ($isWinHost) {
+            $quotedArgs = ($fullArgs | ForEach-Object {
+                if ($_ -match '[\s"=]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+            }) -join ' '
+            $filePath = "cmd.exe"
+            $argList = @("/d", "/c", "`"`"$gradleWrapper`" $quotedArgs`"")
+        } else {
+            $filePath = $gradleWrapper
+            $argList = $fullArgs
+        }
+
+        $proc = Start-Process -FilePath $filePath `
+            -ArgumentList $argList `
+            -WorkingDirectory $repoRoot `
+            -NoNewWindow `
+            -PassThru `
+            -RedirectStandardOutput $stdoutLog `
+            -RedirectStandardError $stderrLog
+        $null = $proc.Handle
+        $proc.WaitForExit()
+
+        if ($proc.ExitCode -ne 0) {
+            $errTail = (Get-Content -Path $stderrLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            $outTail = (Get-Content -Path $stdoutLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            throw "Gradle exited with code $($proc.ExitCode) during $ContextLabel.`n--- STDERR ---`n$errTail`n--- STDOUT ---`n$outTail"
+        }
+    } finally {
+        Remove-Item -Path $stdoutLog, $stderrLog -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Invoke-TaskBenchmark {
@@ -81,22 +121,15 @@ function Invoke-TaskBenchmark {
     # Warm-up iterations
     for ($i = 1; $i -le $Warmups; $i++) {
         Write-Host ("  Warm-up {0,2}/{1}..." -f $i, $Warmups) -ForegroundColor DarkGray
-        & $gradleWrapper @argsList | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($TaskName, $label)."
-        }
+        Invoke-Gradle -GradleArgs $argsList -ContextLabel "warm-up $i ($TaskName, $label)"
     }
 
     # Measured iterations
     $samples = New-Object System.Collections.Generic.List[double]
     for ($i = 1; $i -le $Runs; $i++) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        & $gradleWrapper @argsList | Out-Null
+        Invoke-Gradle -GradleArgs $argsList -ContextLabel "run $i ($TaskName, $label)"
         $sw.Stop()
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during run $i ($TaskName, $label)."
-        }
 
         $elapsed = $sw.Elapsed.TotalSeconds
         $samples.Add($elapsed)
