@@ -116,15 +116,49 @@ function Invoke-GeneratorMode {
         Remove-Item -Path $TargetDir -Recurse -Force
     }
 
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    & $GradleWrapper -p $RepoRoot $GradleTask "--rerun" "-Pumlp.templateSourceMapping=$Mode" | Out-Null
-    $sw.Stop()
+    $stdoutLog = [System.IO.Path]::GetTempFileName()
+    $stderrLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $isWin = ($env:OS -eq "Windows_NT") -or [bool](Get-Variable -Name IsWindows -ValueOnly -ErrorAction SilentlyContinue)
+        if ($isWin) {
+            $filePath = "cmd.exe"
+            $argList = @(
+                "/d", "/c",
+                "`"`"$GradleWrapper`" -p `"$RepoRoot`" $GradleTask --rerun --console=plain -Pumlp.templateSourceMapping=$Mode`""
+            )
+        } else {
+            $filePath = $GradleWrapper
+            $argList = @(
+                "-p", $RepoRoot,
+                $GradleTask,
+                "--rerun",
+                "--console=plain",
+                "-Pumlp.templateSourceMapping=$Mode"
+            )
+        }
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE during mode '$Mode' ($GradleTask)."
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $proc = Start-Process -FilePath $filePath `
+            -ArgumentList $argList `
+            -WorkingDirectory $RepoRoot `
+            -NoNewWindow `
+            -PassThru `
+            -RedirectStandardOutput $stdoutLog `
+            -RedirectStandardError $stderrLog
+        $null = $proc.Handle
+        $proc.WaitForExit()
+        $sw.Stop()
+
+        if ($proc.ExitCode -ne 0) {
+            $errTail = (Get-Content -Path $stderrLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            $outTail = (Get-Content -Path $stdoutLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            throw "Gradle exited with code $($proc.ExitCode) during mode '$Mode' ($GradleTask).`n--- STDERR ---`n$errTail`n--- STDOUT ---`n$outTail"
+        }
+
+        return $sw.Elapsed.TotalSeconds
+    } finally {
+        Remove-Item -Path $stdoutLog, $stderrLog -Force -ErrorAction SilentlyContinue
     }
-
-    return $sw.Elapsed.TotalSeconds
 }
 
 $repoRoot = Resolve-RepoRoot -StartDir $PSScriptRoot

@@ -62,10 +62,52 @@ function Format-Inv {
     return [string]::Format($inv, "{0:$Format}", $Value)
 }
 
+$isWinHost = ($env:OS -eq "Windows_NT") -or [bool](Get-Variable -Name IsWindows -ValueOnly -ErrorAction SilentlyContinue)
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
-$gradleWrapper = Join-Path $repoRoot $(if ($IsWindows -or $env:OS -eq "Windows_NT") { "gradlew.bat" } else { "gradlew" })
+$gradleWrapper = Join-Path $repoRoot $(if ($isWinHost) { "gradlew.bat" } else { "gradlew" })
 if (-not (Test-Path $gradleWrapper)) {
     throw "Gradle wrapper '$gradleWrapper' not found (resolved repo root: '$repoRoot')."
+}
+
+function Invoke-Gradle {
+    param(
+        [string[]]$GradleArgs,
+        [string]$ContextLabel
+    )
+
+    $stdoutLog = [System.IO.Path]::GetTempFileName()
+    $stderrLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $fullArgs = @($GradleArgs) + @("--console=plain")
+        if ($isWinHost) {
+            $quotedArgs = ($fullArgs | ForEach-Object {
+                if ($_ -match '[\s"=]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+            }) -join ' '
+            $filePath = "cmd.exe"
+            $argList = @("/d", "/c", "`"`"$gradleWrapper`" $quotedArgs`"")
+        } else {
+            $filePath = $gradleWrapper
+            $argList = $fullArgs
+        }
+
+        $proc = Start-Process -FilePath $filePath `
+            -ArgumentList $argList `
+            -WorkingDirectory $repoRoot `
+            -NoNewWindow `
+            -PassThru `
+            -RedirectStandardOutput $stdoutLog `
+            -RedirectStandardError $stderrLog
+        $null = $proc.Handle
+        $proc.WaitForExit()
+
+        if ($proc.ExitCode -ne 0) {
+            $errTail = (Get-Content -Path $stderrLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            $outTail = (Get-Content -Path $stdoutLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            throw "Gradle exited with code $($proc.ExitCode) during $ContextLabel.`n--- STDERR ---`n$errTail`n--- STDOUT ---`n$outTail"
+        }
+    } finally {
+        Remove-Item -Path $stdoutLog, $stderrLog -Force -ErrorAction SilentlyContinue
+    }
 }
 
 $buildAppTask     = ":examples:jsweet-test:frontend:buildApp"
@@ -89,10 +131,7 @@ function Invoke-BuildAppPrepare {
     if ($WithCoverage) { $prepArgs += "-Pcoverage" }
 
     Write-Host "`n[Prepare | $label] Rebuilding Angular app: $gradleWrapper $($prepArgs -join ' ')" -ForegroundColor Cyan
-    & $gradleWrapper @prepArgs | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle exited with code $LASTEXITCODE while preparing $buildAppTask ($label)."
-    }
+    Invoke-Gradle -GradleArgs $prepArgs -ContextLabel "preparing $buildAppTask ($label)"
 }
 
 function Invoke-TaskBenchmark {
@@ -109,10 +148,7 @@ function Invoke-TaskBenchmark {
     for ($i = 1; $i -le $Warmups; $i++) {
         Write-Host ("  Warm-up {0,2}/{1}..." -f $i, $Warmups) -ForegroundColor DarkGray
         if ($null -ne $BeforeEachRun) { & $BeforeEachRun }
-        & $gradleWrapper @GradleArgs | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($TaskName, $ModeLabel)."
-        }
+        Invoke-Gradle -GradleArgs $GradleArgs -ContextLabel "warm-up $i ($TaskName, $ModeLabel)"
     }
 
     # Measured iterations
@@ -120,12 +156,8 @@ function Invoke-TaskBenchmark {
     for ($i = 1; $i -le $Runs; $i++) {
         if ($null -ne $BeforeEachRun) { & $BeforeEachRun }
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        & $gradleWrapper @GradleArgs | Out-Null
+        Invoke-Gradle -GradleArgs $GradleArgs -ContextLabel "run $i ($TaskName, $ModeLabel)"
         $sw.Stop()
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during run $i ($TaskName, $ModeLabel)."
-        }
 
         $elapsed = $sw.Elapsed.TotalSeconds
         $samples.Add($elapsed)

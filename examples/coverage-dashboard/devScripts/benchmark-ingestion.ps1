@@ -105,10 +105,52 @@ function Get-Stats {
     }
 }
 
+$isWinHost = ($env:OS -eq "Windows_NT") -or [bool](Get-Variable -Name IsWindows -ValueOnly -ErrorAction SilentlyContinue)
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
-$gradleWrapper = Join-Path $repoRoot $(if ($IsWindows -or $env:OS -eq "Windows_NT") { "gradlew.bat" } else { "gradlew" })
+$gradleWrapper = Join-Path $repoRoot $(if ($isWinHost) { "gradlew.bat" } else { "gradlew" })
 if (-not (Test-Path $gradleWrapper)) {
     throw "Gradle wrapper '$gradleWrapper' not found (resolved repo root: '$repoRoot')."
+}
+
+function Invoke-Gradle {
+    param(
+        [string[]]$GradleArgs,
+        [string]$ContextLabel
+    )
+
+    $stdoutLog = [System.IO.Path]::GetTempFileName()
+    $stderrLog = [System.IO.Path]::GetTempFileName()
+    try {
+        $fullArgs = @("-p", $repoRoot) + @($GradleArgs) + @("--console=plain")
+        if ($isWinHost) {
+            $quotedArgs = ($fullArgs | ForEach-Object {
+                if ($_ -match '[\s"=]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+            }) -join ' '
+            $filePath = "cmd.exe"
+            $argList = @("/d", "/c", "`"`"$gradleWrapper`" $quotedArgs`"")
+        } else {
+            $filePath = $gradleWrapper
+            $argList = $fullArgs
+        }
+
+        $proc = Start-Process -FilePath $filePath `
+            -ArgumentList $argList `
+            -WorkingDirectory $repoRoot `
+            -NoNewWindow `
+            -PassThru `
+            -RedirectStandardOutput $stdoutLog `
+            -RedirectStandardError $stderrLog
+        $null = $proc.Handle
+        $proc.WaitForExit()
+
+        if ($proc.ExitCode -ne 0) {
+            $errTail = (Get-Content -Path $stderrLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            $outTail = (Get-Content -Path $stdoutLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            throw "Gradle exited with code $($proc.ExitCode) during $ContextLabel.`n--- STDERR ---`n$errTail`n--- STDOUT ---`n$outTail"
+        }
+    } finally {
+        Remove-Item -Path $stdoutLog, $stderrLog -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # Resolve ZipPath relative to repo root if not already absolute
@@ -118,10 +160,7 @@ try {
     # 0. Ensure coverage artifacts & .map files are present and up-to-date (untimed)
     if (-not $SkipPrepare) {
         Write-Host "`n[Prepare] Ensuring coverage artifacts exist: $gradleWrapper -p $repoRoot $PackageTask -Pcoverage" -ForegroundColor Cyan
-        & $gradleWrapper -p $repoRoot $PackageTask "-Pcoverage" | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during coverage preparation."
-        }
+        Invoke-Gradle -GradleArgs @($PackageTask, "-Pcoverage") -ContextLabel "coverage preparation"
     }
 
     $uploadArgs = @($UploadTask, "--rerun", "-x", $PackageTask)
@@ -137,15 +176,8 @@ try {
             $shortHash = $commitHash.Substring(0, 8)
             Write-Host ("  Warm-up {0,2}/{1} [{2}]: packing & uploading..." -f $i, $Warmups, $shortHash) -ForegroundColor DarkGray
 
-            & $gradleWrapper -p $repoRoot $PackageTask "--rerun" "-Pcoverage.commitHash=$commitHash" | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($PackageTask)."
-            }
-
-            & $gradleWrapper -p $repoRoot @uploadArgs | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                throw "Gradle exited with code $LASTEXITCODE during warm-up $i ($UploadTask)."
-            }
+            Invoke-Gradle -GradleArgs @($PackageTask, "--rerun", "-Pcoverage.commitHash=$commitHash") -ContextLabel "warm-up $i ($PackageTask)"
+            Invoke-Gradle -GradleArgs $uploadArgs -ContextLabel "warm-up $i ($UploadTask)"
         }
     }
 
@@ -164,12 +196,8 @@ try {
         $shortHash = $commitHash.Substring(0, 8)
 
         $swPack = [System.Diagnostics.Stopwatch]::StartNew()
-        & $gradleWrapper -p $repoRoot $PackageTask "--rerun" "-Pcoverage.commitHash=$commitHash" | Out-Null
+        Invoke-Gradle -GradleArgs @($PackageTask, "--rerun", "-Pcoverage.commitHash=$commitHash") -ContextLabel "run $i ($PackageTask)"
         $swPack.Stop()
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during run $i ($PackageTask)."
-        }
 
         if ($null -eq $entryCount) {
             if (-not (Test-Path $resolvedZipPath)) {
@@ -195,12 +223,8 @@ try {
         }
 
         $swUpload = [System.Diagnostics.Stopwatch]::StartNew()
-        & $gradleWrapper -p $repoRoot @uploadArgs | Out-Null
+        Invoke-Gradle -GradleArgs $uploadArgs -ContextLabel "run $i ($UploadTask)"
         $swUpload.Stop()
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Gradle exited with code $LASTEXITCODE during run $i ($UploadTask)."
-        }
 
         $packSec   = $swPack.Elapsed.TotalSeconds
         $uploadSec = $swUpload.Elapsed.TotalSeconds
