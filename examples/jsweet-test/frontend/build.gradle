@@ -83,10 +83,6 @@ if(project.hasProperty('coverage')){
     createSourceMaps.set(true)
   }
 
-  tasks.named('gui2java'){
-    templateSourceMapping.set('INCLUDE_SOURCES')
-  }
-
   tasks.register('jacocoUmlpJava2ts', JacocoReport){
     dependsOn test
     executionData.setFrom(file("$destFileUmlpJava2ts"))
