@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Verifies byte-for-byte non-invasiveness (TR-5) of generated Java artifacts across source-map modes.
+    Verifies byte-for-byte non-invasiveness (TR-5) of generated artifacts (.java and .sql) across source-map modes.
 
 .DESCRIPTION
     Executes the configured MontiGem generator Gradle task (`--rerun`) with template source mapping
-    disabled (`OFF`) to establish a SHA-256 baseline snapshot of all emitted `.java` files, then
-    re-runs the task for each instrumented mode (`NO_SOURCES`, `INCLUDE_SOURCES`). For every mode,
-    the script verifies that the set of generated `.java` files, total byte footprint, and per-file
+    disabled (`OFF`) to establish a SHA-256 baseline snapshot of all emitted `.java` and `.sql` files,
+    then re-runs the task for each instrumented mode (`NO_SOURCES`, `INCLUDE_SOURCES`). For every mode,
+    the script verifies that the set of generated `.java`/`.sql` files, total byte footprint, and per-file
     SHA-256 hashes match the uninstrumented baseline identically, while counting the emitted companion
     artifacts (`.map`, `_AST.map`, `.incl.json`).
 
@@ -15,8 +15,8 @@
     (default: :examples:jsweet-test:backend:umlp2java).
 
 .PARAMETER GeneratedDir
-    Directory containing the generated Java sources and companion source-map artifacts
-    (default: examples\jsweet-test\backend\build\generated-sources).
+    Directory containing the generated sources (`.java`, `.sql`) and companion source-map artifacts
+    (default: examples\jsweet-test\backend\build\umlp2java).
 
 .PARAMETER Modes
     Template source-mapping modes to compare against the `OFF` baseline
@@ -64,7 +64,7 @@ function Resolve-RepoRoot {
     throw "Could not locate Gradle wrapper in any parent directory of '$StartDir'."
 }
 
-function Get-JavaSnapshot {
+function Get-ArtifactSnapshot {
     param([string]$RootDir)
 
     if (-not (Test-Path $RootDir)) {
@@ -73,13 +73,16 @@ function Get-JavaSnapshot {
 
     $resolvedRoot = (Resolve-Path $RootDir).Path
     $snapshot = @{}
-    $files = @(Get-ChildItem -Path $resolvedRoot -Recurse -File -Filter "*.java" | Sort-Object FullName)
+    $files = @(Get-ChildItem -Path $resolvedRoot -Recurse -File |
+        Where-Object { $_.Extension -in @(".java", ".sql") } |
+        Sort-Object FullName)
 
     foreach ($file in $files) {
         $relPath = $file.FullName.Substring($resolvedRoot.Length).TrimStart('\', '/')
         $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash
         $snapshot[$relPath] = [PSCustomObject]@{
             RelativePath = $relPath
+            Extension    = $file.Extension.ToLowerInvariant()
             Hash         = $hash
             Bytes        = [long]$file.Length
         }
@@ -161,8 +164,9 @@ function Invoke-GeneratorMode {
     }
 }
 
+$isWinHost = ($env:OS -eq "Windows_NT") -or [bool](Get-Variable -Name IsWindows -ValueOnly -ErrorAction SilentlyContinue)
 $repoRoot = Resolve-RepoRoot -StartDir $PSScriptRoot
-$gradleWrapper = Join-Path $repoRoot $(if ($IsWindows -or $env:OS -eq "Windows_NT") { "gradlew.bat" } else { "gradlew" })
+$gradleWrapper = Join-Path $repoRoot $(if ($isWinHost) { "gradlew.bat" } else { "gradlew" })
 $resolvedGenDir = if ([System.IO.Path]::IsPathRooted($GeneratedDir)) { $GeneratedDir } else { Join-Path $repoRoot $GeneratedDir }
 
 $results = New-Object System.Collections.Generic.List[object]
@@ -170,12 +174,14 @@ $anyFailure = $false
 
 Write-Host "`n[Baseline] Running $Task with -Pumlp.templateSourceMapping=OFF..." -ForegroundColor Cyan
 $baseDuration = Invoke-GeneratorMode -GradleWrapper $gradleWrapper -RepoRoot $repoRoot -GradleTask $Task -TargetDir $resolvedGenDir -Mode "OFF"
-$baseline = Get-JavaSnapshot -RootDir $resolvedGenDir
+$baseline = Get-ArtifactSnapshot -RootDir $resolvedGenDir
 $baseCompanions = Get-CompanionCounts -RootDir $resolvedGenDir
 $baseBytes = [long](($baseline.Values | Measure-Object -Property Bytes -Sum).Sum)
+$baseJavaCount = @($baseline.Values | Where-Object { $_.Extension -eq ".java" }).Count
+$baseSqlCount  = @($baseline.Values | Where-Object { $_.Extension -eq ".sql" }).Count
 
-Write-Host ("  [OFF] {0} .java files ({1} bytes) in {2} s | companion files: {3} .map, {4} _AST.map, {5} .incl.json" -f `
-    $baseline.Count, $baseBytes, (Format-Inv $baseDuration), `
+Write-Host ("  [OFF] {0} generated files ({1} .java, {2} .sql; {3} bytes) in {4} s | companion files: {5} .map, {6} _AST.map, {7} .incl.json" -f `
+    $baseline.Count, $baseJavaCount, $baseSqlCount, $baseBytes, (Format-Inv $baseDuration), `
     $baseCompanions.TemplateMaps, $baseCompanions.AstMaps, $baseCompanions.IncludeFiles) -ForegroundColor DarkGray
 
 $baselineClean = ($baseCompanions.TemplateMaps -eq 0) -and ($baseCompanions.AstMaps -eq 0) -and ($baseCompanions.IncludeFiles -eq 0)
@@ -188,7 +194,9 @@ $results.Add([PSCustomObject]@{
     Mode           = "OFF"
     Status         = $(if ($baselineClean) { "BASELINE" } else { "FAIL" })
     Duration_s     = Format-Inv $baseDuration
-    JavaFiles      = $baseline.Count
+    VerifiedFiles  = $baseline.Count
+    JavaFiles      = $baseJavaCount
+    SqlFiles       = $baseSqlCount
     TotalBytes     = $baseBytes
     MissingFiles   = 0
     ExtraFiles     = 0
@@ -201,9 +209,11 @@ $results.Add([PSCustomObject]@{
 Write-Host "`n[Verify] Comparing instrumented outputs against OFF baseline..." -ForegroundColor Cyan
 foreach ($mode in $Modes) {
     $duration = Invoke-GeneratorMode -GradleWrapper $gradleWrapper -RepoRoot $repoRoot -GradleTask $Task -TargetDir $resolvedGenDir -Mode $mode
-    $current = Get-JavaSnapshot -RootDir $resolvedGenDir
+    $current = Get-ArtifactSnapshot -RootDir $resolvedGenDir
     $companions = Get-CompanionCounts -RootDir $resolvedGenDir
     $currentBytes = [long](($current.Values | Measure-Object -Property Bytes -Sum).Sum)
+    $currentJavaCount = @($current.Values | Where-Object { $_.Extension -eq ".java" }).Count
+    $currentSqlCount  = @($current.Values | Where-Object { $_.Extension -eq ".sql" }).Count
 
     $missingFiles   = New-Object System.Collections.Generic.List[string]
     $extraFiles     = New-Object System.Collections.Generic.List[string]
@@ -227,8 +237,8 @@ foreach ($mode in $Modes) {
     $status = if ($passed) { "PASS" } else { "FAIL" }
 
     if ($passed) {
-        Write-Host ("  [{0}] PASS: {1}/{2} .java files ({3} bytes) byte-for-byte identical in {4} s | emitted {5} .map, {6} _AST.map, {7} .incl.json" -f `
-            $mode, $current.Count, $baseline.Count, $currentBytes, (Format-Inv $duration), `
+        Write-Host ("  [{0}] PASS: {1}/{2} generated files ({3} .java, {4} .sql; {5} bytes) byte-for-byte identical in {6} s | emitted {7} .map, {8} _AST.map, {9} .incl.json" -f `
+            $mode, $current.Count, $baseline.Count, $currentJavaCount, $currentSqlCount, $currentBytes, (Format-Inv $duration), `
             $companions.TemplateMaps, $companions.AstMaps, $companions.IncludeFiles) -ForegroundColor Green
     } else {
         $anyFailure = $true
@@ -243,7 +253,9 @@ foreach ($mode in $Modes) {
         Mode           = $mode
         Status         = $status
         Duration_s     = Format-Inv $duration
-        JavaFiles      = $current.Count
+        VerifiedFiles  = $current.Count
+        JavaFiles      = $currentJavaCount
+        SqlFiles       = $currentSqlCount
         TotalBytes     = $currentBytes
         MissingFiles   = $missingFiles.Count
         ExtraFiles     = $extraFiles.Count
