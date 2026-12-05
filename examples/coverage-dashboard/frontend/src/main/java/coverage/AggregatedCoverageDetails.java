@@ -47,6 +47,14 @@ public class AggregatedCoverageDetails extends AggregatedCoverageDetailsTOP {
   }
 
   @Override
+  public String getPerspectiveSummary(CoveragePerspective perspective) {
+    if (perspective == null || perspective.getRootModule() == null) {
+      return "";
+    }
+    return CoverageUtil.formatMetricsSummary(perspective.getRootModule().getMetrics(), false);
+  }
+
+  @Override
   public Consumer<CoverageSourceFile> onFileSelect() {
     return file -> this.setActiveFiles(List.of(file));
   }

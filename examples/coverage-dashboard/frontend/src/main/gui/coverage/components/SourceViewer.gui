@@ -18,7 +18,8 @@ component SourceViewer(
     ?String content,
     List<InlineDecoration> decoration,
     String language,
-    String fileName) {
+    String fileName,
+    String metricsSummary) {
   rootGrid@GemGrid(
     width = "100%",
     height = "100%",
@@ -37,7 +38,8 @@ component SourceViewer(
             vAlign = "center",
             components = [
               fileLabel@GemText(width = "auto", value="File: "),
-              fileText@GemText(width = "100%", value= fileName)
+              fileText@GemText(width = "auto", value= fileName),
+              metricsText@GemText(width = "auto", value= metricsSummary)
             ]
           ),
           viewer@MonacoEditor(

@@ -64,4 +64,19 @@ public class FileView extends FileViewTOP {
       return "Aggregated perspective - " +perspective.getName();
     }
   }
+
+  @Override
+  public Boolean isMeasuredRoot(CoveragePerspective perspective) {
+    return perspective != null && perspective.getType() == PerspectiveType.MEASURED_ROOT;
+  }
+
+  @Override
+  public String getPerspectiveSummary(CoveragePerspective perspective) {
+    if (perspective == null || perspective.getRootModule() == null) {
+      return "";
+    }
+    return CoverageUtil.formatMetricsSummary(
+        perspective.getRootModule().getMetrics(),
+        perspective.getType() == PerspectiveType.MEASURED_ROOT);
+  }
 }

@@ -40,6 +40,7 @@ component ModuleTreeView(
               name = subModule.name,
               currentPath = buildCurrentPath(subModule.name),
               activeFiles = activeFiles,
+              rootPerspective = rootPerspective,
               fileSelect = fileSelect)
           ]
         );

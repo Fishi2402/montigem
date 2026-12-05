@@ -86,11 +86,8 @@ public class ModuleTreeView extends ModuleTreeViewTOP{
 
   @Override
   public String getCoveragePercent(CoverageMetrics metrics){
-    if(this.isRootPerspective()){
-      return CoverageUtil.getCoveragePercentage(metrics, CoverageUtil::calculateCoverageForInstructions);
-    }else{
-      return CoverageUtil.getCoveragePercentage(metrics, CoverageUtil::calculateCoverage);
-    }
+    boolean isRoot = this.isRootPerspective() != null && this.isRootPerspective();
+    return CoverageUtil.formatCoverageWithCounts(metrics, isRoot);
   }
 
   @Override
@@ -115,7 +112,7 @@ public class ModuleTreeView extends ModuleTreeViewTOP{
 
   @Override
   public String getCoverageColor(CoverageMetrics metrics){
-    if(this.isRootPerspective()){
+    if(this.isRootPerspective() != null && this.isRootPerspective()){
       return CoverageUtil.getCoverageColor(metrics, CoverageUtil::calculateCoverageForInstructions);
     }else{
       return CoverageUtil.getCoverageColor(metrics, CoverageUtil::calculateCoverage);

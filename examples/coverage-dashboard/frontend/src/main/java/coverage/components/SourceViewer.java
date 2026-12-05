@@ -22,6 +22,7 @@ public class SourceViewer extends SourceViewerTOP{
     if(this.getFile().isEmpty()) {
       this.setContent("");
       this.setDecoration(new ArrayList<>());
+      this.setMetricsSummary("");
       return;
     }
     CoverageSourceFile file = this.getFile().get();
@@ -30,5 +31,7 @@ public class SourceViewer extends SourceViewerTOP{
     this.setDecoration(SourceViewerUtil.calculateDecoration(file));
     this.setLanguage("java");
     this.setFileName(file.getName());
+    boolean includeInstructions = file.getName() != null && !file.getName().endsWith(".ftl");
+    this.setMetricsSummary(CoverageUtil.formatMetricsSummary(file.getMetrics(), includeInstructions));
   }
 }

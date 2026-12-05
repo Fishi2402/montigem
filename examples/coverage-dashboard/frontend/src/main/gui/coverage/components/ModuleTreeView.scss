@@ -105,6 +105,7 @@ $selected-bg: rgba(9, 105, 218, 0.15);
     min-width: 55px;
     flex-shrink: 0;
     width: auto !important;
+    white-space: nowrap !important;
     background: none !important;
   }
 
