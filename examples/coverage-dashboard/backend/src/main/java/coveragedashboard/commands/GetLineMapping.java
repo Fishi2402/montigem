@@ -109,25 +109,14 @@ public class GetLineMapping extends  GetLineMappingTOP{
   }
 
   /**
-   * Normalizes source map mappings so that generatedLine and originalLine are always 1-based.
-   * This is necessary because JSweet produces 1-based source maps (prepended with a dummy 'A'
-   * mapping at line 0), so they do not need an adjustment. Standard MontiCore source maps
-   * (e.g. Java -> FTL) follow the Source Map V3 specification and are 0-based, requiring
-   * a +1 adjustment to match our 1-based line numbering domain model.
+   * Normalizes 0-based ECMA-426 / Source Map V3 coordinates (both JSweet and MontiCore)
+   * to 1-based line numbers matching the CoverageDashboard domain model.
    */
   @Erased
   private static List<DecodedMapping> normalizeMappings(
       DecodedSourceMap sourceMap,
       String sourceMapContent,
       String targetFileName) {
-    boolean isTargetTs = (targetFileName != null && targetFileName.endsWith(".ts"))
-        || (sourceMap.file() != null && sourceMap.file().endsWith(".ts"));
-    boolean startsWithA = java.util.regex.Pattern.compile("\"mappings\"\\s*:\\s*\"A;").matcher(sourceMapContent).find();
-
-    if (isTargetTs && startsWithA) {
-      return sourceMap.mappings();
-    }
-
     List<DecodedMapping> normalized = new ArrayList<>(sourceMap.mappings().size());
     for (DecodedMapping m : sourceMap.mappings()) {
       normalized.add(new DecodedMapping(

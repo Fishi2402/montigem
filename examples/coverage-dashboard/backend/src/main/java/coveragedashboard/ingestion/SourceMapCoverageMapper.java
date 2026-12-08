@@ -328,18 +328,14 @@ public class SourceMapCoverageMapper implements AutoCloseable {
     return null;
   }
 
+  /**
+   * Normalizes 0-based ECMA-426 / Source Map V3 coordinates to 1-based line numbers
+   * matching the CoverageDashboard domain model.
+   */
   public static List<DecodedMapping> normalizeMappings(
       DecodedSourceMap sourceMap,
       String sourceMapContent,
       String targetFileName) {
-    boolean isTargetTs = (targetFileName != null && targetFileName.endsWith(".ts"))
-        || (sourceMap.file() != null && sourceMap.file().endsWith(".ts"));
-    boolean startsWithA = Pattern.compile("\"mappings\"\\s*:\\s*\"A;").matcher(sourceMapContent).find();
-
-    if (isTargetTs && startsWithA) {
-      return sourceMap.mappings();
-    }
-
     List<DecodedMapping> normalized = new ArrayList<>(sourceMap.mappings().size());
     for (DecodedMapping m : sourceMap.mappings()) {
       normalized.add(new DecodedMapping(
