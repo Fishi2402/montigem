@@ -3,6 +3,7 @@ package associations;
 
 import associations.test_infrastructure.AssociationsMockTestSetup;
 import de.se_rwth.commons.logging.Log;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -192,6 +193,38 @@ public class BidirectionalSyncTest extends AssociationsMockTestSetup {
     assertEquals(0, rhs1Server.sizeManyToManyLhss());
     assertEquals(0, lhs1Server.sizeManyToManyRhss());
 
+  }
+
+  @Test
+  @Disabled("Only upstream fix")
+  public void removeOnBackendFailsWhenClientOnlyLoadedLhs() {
+    Log.init();
+    // 1. Backend: create lhs <-> rhs (OptToMany: [0..1] <-> [*])
+    getBackend().activate();
+    OptToManyRhs rhs = AssociationsManager.optToManyRhsBuilder().build().get();
+    OptToManyLhs lhs = AssociationsManager.optToManyLhsBuilder()
+        .optToManyRhs(Set.of(rhs))
+        .build().get();
+    long lhsId = lhs.getGemId();
+
+    // 2. Client 0: lazily load ONLY lhs (do NOT load rhs)
+    getClients(0).activate();
+    OptToManyLhs clientLhs = AssociationsManager.getOptToManyLhsSure(lhsId);
+    assertEquals(1, clientLhs.sizeOptToManyRhss());
+
+    // 3. Backend: remove rhs from lhs
+    //    NotifyRemoveAttribute.ftl sends: new OptToMany_remove(lhsId, rhsId, -1, 0)
+    //    (optToManyLhsIndex = -1, optToManyRhsIndex = 0)
+    getBackend().activate();
+    lhs.removeOptToManyRhs(rhs);
+
+    // 4. Client 0 receives OptToMany_remove.doAction():
+    //    - loadedOptToManyRhs == false, loadedOptToManyLhs == true
+    //    - enters `else if (loadedOptToManyLhs)` -> calls:
+    //        p.removeOptToManyRhs(optToManyLhsIndex, NotificationScope.LOCAL); // index == -1!
+    //    -> throws IndexOutOfBoundsException (index -1) / sync fails!
+    getClients(0).activate();
+    assertEquals(0, clientLhs.sizeOptToManyRhss());
   }
 
 }
