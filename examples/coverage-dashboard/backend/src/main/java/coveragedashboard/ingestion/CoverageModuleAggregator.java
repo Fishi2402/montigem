@@ -143,18 +143,27 @@ class CoverageModuleAggregator {
                 .missedBranches(measuredLine.getMissedBranches());
             mergedLinesBuilder.put(num, builder);
           }else{
-            // Line is covered if at least one contributing file covers it
+            // 3-state OR-merge lattice: MISSED (0) < PARTIAL (1) < COVERED (2)
             boolean prevCovered = builder.getCoveredInstructions() > 0 || builder.getCoveredBranches() > 0;
             boolean prevMissed = builder.getMissedInstructions() > 0 || builder.getMissedBranches() > 0;
             boolean nowCovered = measuredLine.getCoveredInstructions() > 0 || measuredLine.getCoveredBranches() > 0;
             boolean nowMissed = measuredLine.getMissedInstructions() > 0 || measuredLine.getMissedBranches() > 0;
 
-            if (prevCovered || nowCovered) {
+            int prevState = (prevCovered && prevMissed) ? 1 : (prevCovered ? 2 : (prevMissed ? 0 : -1));
+            int nowState = (nowCovered && nowMissed) ? 1 : (nowCovered ? 2 : (nowMissed ? 0 : -1));
+            int mergedState = Math.max(prevState, nowState);
+
+            if (mergedState == 2) {
               builder.coveredInstructions(1);
               builder.missedInstructions(0);
               builder.coveredBranches(0);
               builder.missedBranches(0);
-            } else if (prevMissed || nowMissed) {
+            } else if (mergedState == 1) {
+              builder.coveredInstructions(1);
+              builder.missedInstructions(1);
+              builder.coveredBranches(0);
+              builder.missedBranches(0);
+            } else if (mergedState == 0) {
               builder.coveredInstructions(0);
               builder.missedInstructions(1);
               builder.coveredBranches(0);

@@ -120,8 +120,12 @@ public class SourceMapCoverageMapper implements AutoCloseable {
         }
       }
 
-      // Track line-based coverage status per original line: [0] = hasCovered, [1] = hasMissed
-      Map<Integer, boolean[]> origLineStatus = new HashMap<>();
+      // Track best line-based coverage state per original line across generated lines:
+      // 0 = MISSED, 1 = PARTIAL, 2 = COVERED (OR-merge lattice: MISSED < PARTIAL < COVERED)
+      final int STATE_MISSED = 0;
+      final int STATE_PARTIAL = 1;
+      final int STATE_COVERED = 2;
+      Map<Integer, Integer> origLineBestState = new HashMap<>();
 
       for (Map.Entry<Integer, List<DecodedMapping>> entry : sourceMappingsByGenLine.entrySet()) {
         int genLine = entry.getKey();
@@ -131,6 +135,8 @@ public class SourceMapCoverageMapper implements AutoCloseable {
           continue;
         }
 
+        // Accumulate covered/missed status within this single generated line
+        Map<Integer, boolean[]> genLineOrigStatus = new HashMap<>();
         List<DecodedMapping> allMappingsOnLine = allMappingsByGenLine.getOrDefault(genLine, List.of());
         List<coveragedashboard.CoverageColumnRange> columnRanges = targetLine.getColumnRangesList();
 
@@ -138,7 +144,7 @@ public class SourceMapCoverageMapper implements AutoCloseable {
           // Column range correlation for lines mapped from multiple sources/ranges
           for (DecodedMapping sm : sourceMappingsOnLine) {
             int origLine = sm.originalLine();
-            boolean[] status = origLineStatus.computeIfAbsent(origLine, k -> new boolean[2]);
+            boolean[] status = genLineOrigStatus.computeIfAbsent(origLine, k -> new boolean[2]);
 
             int colStart = sm.generatedColumn();
             int colEnd = Integer.MAX_VALUE;
@@ -178,21 +184,27 @@ public class SourceMapCoverageMapper implements AutoCloseable {
           boolean lineMiss = targetLine.getMissedInstructions() > 0 || targetLine.getMissedBranches() > 0;
           for (DecodedMapping sm : sourceMappingsOnLine) {
             int origLine = sm.originalLine();
-            boolean[] status = origLineStatus.computeIfAbsent(origLine, k -> new boolean[2]);
+            boolean[] status = genLineOrigStatus.computeIfAbsent(origLine, k -> new boolean[2]);
             status[0] |= lineCov;
             status[1] |= lineMiss;
           }
         }
+
+        // OR-merge this generated line's state into origLineBestState (MISSED < PARTIAL < COVERED)
+        for (Map.Entry<Integer, boolean[]> lineEntry : genLineOrigStatus.entrySet()) {
+          boolean hasCov = lineEntry.getValue()[0];
+          boolean hasMiss = lineEntry.getValue()[1];
+          if (!hasCov && !hasMiss) {
+            continue;
+          }
+          int genState = (hasCov && hasMiss) ? STATE_PARTIAL : (hasCov ? STATE_COVERED : STATE_MISSED);
+          origLineBestState.merge(lineEntry.getKey(), genState, Math::max);
+        }
       }
 
-      for (Map.Entry<Integer, boolean[]> entry : origLineStatus.entrySet()) {
+      for (Map.Entry<Integer, Integer> entry : origLineBestState.entrySet()) {
         int origLine = entry.getKey();
-        boolean hasCov = entry.getValue()[0];
-        boolean hasMiss = entry.getValue()[1];
-
-        if (!hasCov && !hasMiss) {
-          continue;
-        }
+        int state = entry.getValue();
 
         MeasuredLineBuilder line = lineBuilders.computeIfAbsent(
             origLine,
@@ -204,10 +216,10 @@ public class SourceMapCoverageMapper implements AutoCloseable {
                 .missedBranches(0)
         );
 
-        if (hasCov && hasMiss) {
+        if (state == STATE_PARTIAL) {
           line.coveredInstructions(1);
           line.missedInstructions(1);
-        } else if (hasCov) {
+        } else if (state == STATE_COVERED) {
           line.coveredInstructions(1);
           line.missedInstructions(0);
         } else {

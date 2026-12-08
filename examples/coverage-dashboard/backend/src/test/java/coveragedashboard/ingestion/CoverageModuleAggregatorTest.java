@@ -482,4 +482,67 @@ public class CoverageModuleAggregatorTest extends CoverageDashboardMockTestSetup
     assertEquals(0, mergedSharedJava.getMetrics().getMissedLines());
     assertEquals(0, mergedSharedJava.getMetrics().getPartialLines());
   }
+
+  @Test
+  void testOrMergePreservesPartialStateLattice() {
+    // Line 1: PARTIAL + MISSED -> PARTIAL (must NOT be promoted to COVERED)
+    // Line 2: PARTIAL + PARTIAL -> PARTIAL (must NOT be promoted to COVERED)
+    // Line 3: PARTIAL + COVERED -> COVERED
+    // Line 4: COVERED + MISSED -> COVERED
+    // Line 5: MISSED + MISSED -> MISSED
+    CoverageLine l1Partial = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(1).coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+    CoverageLine l1Missed = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(1).coveredInstructions(0).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+
+    CoverageLine l2PartialA = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(2).coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+    CoverageLine l2PartialB = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(2).coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+
+    CoverageLine l3Partial = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(3).coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+    CoverageLine l3Covered = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(3).coveredInstructions(1).missedInstructions(0).coveredBranches(0).missedBranches(0).build().get();
+
+    CoverageLine l4Covered = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(4).coveredInstructions(1).missedInstructions(0).coveredBranches(0).missedBranches(0).build().get();
+    CoverageLine l4Missed = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(4).coveredInstructions(0).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+
+    CoverageLine l5MissedA = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(5).coveredInstructions(0).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+    CoverageLine l5MissedB = CoverageDashboardManager.measuredLineBuilder()
+        .lineNumber(5).coveredInstructions(0).missedInstructions(1).coveredBranches(0).missedBranches(0).build().get();
+
+    CoverageSourceFile fileA = CoverageDashboardManager.coverageSourceFileBuilder()
+        .category(ArtifactCategory.GENERATED)
+        .path("tpl/Example.ftl")
+        .name("Example.ftl")
+        .physicalPath("c:/some/path/tpl/Example.ftl")
+        .metrics(CoverageDashboardManager.coverageMetricsBuilder()
+            .coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0)
+            .coveredLines(1).missedLines(1).partialLines(3).unmappedLines(0).build().get())
+        .linesAdd(l1Partial).linesAdd(l2PartialA).linesAdd(l3Partial).linesAdd(l4Covered).linesAdd(l5MissedA)
+        .build().get();
+
+    CoverageSourceFile fileB = CoverageDashboardManager.coverageSourceFileBuilder()
+        .category(ArtifactCategory.GENERATED)
+        .path("tpl/Example.ftl")
+        .name("Example.ftl")
+        .physicalPath("c:/some/path/tpl/Example.ftl")
+        .metrics(CoverageDashboardManager.coverageMetricsBuilder()
+            .coveredInstructions(1).missedInstructions(1).coveredBranches(0).missedBranches(0)
+            .coveredLines(1).missedLines(3).partialLines(1).unmappedLines(0).build().get())
+        .linesAdd(l1Missed).linesAdd(l2PartialB).linesAdd(l3Covered).linesAdd(l4Missed).linesAdd(l5MissedB)
+        .build().get();
+
+    CoverageModuleAggregator aggregator = new CoverageModuleAggregator();
+    CoverageModule root = aggregator.mergeFilesInModules(Arrays.asList(fileA, fileB));
+
+    CoverageSourceFile merged = root.getSubModulesList().get(0).getSourceFilesList().get(0);
+    assertEquals(2, merged.getMetrics().getCoveredLines());  // lines 3, 4
+    assertEquals(2, merged.getMetrics().getPartialLines());  // lines 1, 2
+    assertEquals(1, merged.getMetrics().getMissedLines());   // line 5
+  }
 }
