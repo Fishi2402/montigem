@@ -207,16 +207,18 @@ class C8JsonCoverageParser implements CoverageReportParser {
       Map<String, FnData> fnMap,
       Map<String, Integer> fnHits) throws IOException {
 
+    String physicalPath = extractPhysicalPath(filePath, rootPath);
     FileCoverageContext context = new FileCoverageContext();
     extractFunctionScopes(fnMap, fnHits, context);
-    processStatements(statementMap, statementHits, context);
+    Set<Integer> fullLineMissedBranches = findFullLineMissedBranchLines(physicalPath, branchMap, branchHits);
+    processStatements(statementMap, statementHits, fullLineMissedBranches, context);
     processBranches(branchMap, branchHits, context);
     finalizeLinesAndDeduplicate(context);
 
     CoverageSourceFileBuilder fileBuilder = CoverageDashboardManager.coverageSourceFileBuilder()
         .path(extractRelativePath(filePath, basePath))
         .name(extractFileName(filePath))
-        .physicalPath(extractPhysicalPath(filePath, rootPath))
+        .physicalPath(physicalPath)
         .category(ArtifactCategory.GENERATED)
         .scopes(context.scopes)
         .metrics(context.metrics.build());
@@ -642,13 +644,77 @@ class C8JsonCoverageParser implements CoverageReportParser {
     }
   }
 
-  private void processStatements(Map<String, Range> statementMap, Map<String, Integer> statementHits, FileCoverageContext context) {
+  private Set<Integer> findFullLineMissedBranchLines(
+      String physicalPath,
+      Map<String, BranchData> branchMap,
+      Map<String, List<Integer>> branchHits) {
+    List<Range> candidateMissedBranches = new ArrayList<>();
+    for (Map.Entry<String, BranchData> entry : branchMap.entrySet()) {
+      BranchData data = entry.getValue();
+      List<Integer> hitsList = branchHits.getOrDefault(entry.getKey(), List.of(0));
+      for (int i = 0; i < data.locations().size(); i++) {
+        Range range = data.locations().get(i);
+        int hits = i < hitsList.size() ? hitsList.get(i) : 0;
+        if (hits == 0 && range != null && range.isValid() && range.startLine() == range.endLine()) {
+          candidateMissedBranches.add(range);
+        }
+      }
+    }
+    if (candidateMissedBranches.isEmpty() || physicalPath == null || physicalPath.isBlank()) {
+      return Set.of();
+    }
+
+    Path sourcePath;
+    try {
+      sourcePath = Path.of(physicalPath);
+    } catch (Exception e) {
+      return Set.of();
+    }
+    if (!Files.isRegularFile(sourcePath)) {
+      return Set.of();
+    }
+
+    List<String> lines;
+    try {
+      lines = Files.readAllLines(sourcePath);
+    } catch (IOException e) {
+      return Set.of();
+    }
+
+    Set<Integer> result = new HashSet<>();
+    for (Range range : candidateMissedBranches) {
+      int lineIdx = range.startLine() - 1;
+      if (lineIdx < 0 || lineIdx >= lines.size()) {
+        continue;
+      }
+      String lineText = lines.get(lineIdx);
+      int firstNonWs = 0;
+      while (firstNonWs < lineText.length() && Character.isWhitespace(lineText.charAt(firstNonWs))) {
+        firstNonWs++;
+      }
+      int lastNonWs = lineText.length();
+      while (lastNonWs > firstNonWs && Character.isWhitespace(lineText.charAt(lastNonWs - 1))) {
+        lastNonWs--;
+      }
+      if (firstNonWs < lastNonWs && range.startColumn() <= firstNonWs && range.endColumn() >= lastNonWs) {
+        result.add(range.startLine());
+      }
+    }
+    return result;
+  }
+
+  private void processStatements(
+      Map<String, Range> statementMap,
+      Map<String, Integer> statementHits,
+      Set<Integer> fullLineMissedBranches,
+      FileCoverageContext context) {
     for (Map.Entry<String, Range> entry : statementMap.entrySet()) {
       Range range = entry.getValue();
       int hits = statementHits.getOrDefault(entry.getKey(), 0);
 
-      if (hits > 0 && isInsideUncoveredDeclaration(range, context.uncoveredDeclarations)) {
-        hits = 0; // Dismiss hit if triggered only during class import/signature evaluation
+      if (hits > 0 && (isInsideUncoveredDeclaration(range, context.uncoveredDeclarations)
+          || (range.startLine() == range.endLine() && fullLineMissedBranches.contains(range.startLine())))) {
+        hits = 0; // Dismiss enclosing-function hit on uncovered declaration or full-line untaken branch body
       }
 
       context.metrics.addInstruction(hits);
