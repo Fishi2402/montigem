@@ -16,12 +16,12 @@ classdiagram CoverageDashboard{
 
   class CoverageReport{
     String name;
-    double coverageValue;
+    double coverageIndex;
   }
 
-  class AggregatedCoverageReport{
+  class MergedCoverageReport{
     String name;
-    double coverageValue;
+    double coverageIndex;
   }
 
   class TestGroup{
@@ -31,7 +31,7 @@ classdiagram CoverageDashboard{
 
   enum ReportType{
     GENERATOR_UNIT_TEST,
-    GENERATOR_COMPILATION_TEST,
+    GENERATOR_EXECUTION_TEST,
     GENERATED_CODE_TEST;
   }
 
@@ -45,8 +45,8 @@ classdiagram CoverageDashboard{
   }
 
   enum PerspectiveType{
-    MEASURED_ROOT,
-    AGGREGATED;
+    DIRECT,
+    PROJECTED;
   }
 
   class CoverageSourceFile{
@@ -113,14 +113,14 @@ classdiagram CoverageDashboard{
   }
 
   composition [1] Run -> (testGroups) TestGroup [1..*];
-  composition [1] Run -> (aggregatedReports) AggregatedCoverageReport [*];
+  composition [1] Run -> (mergedReports) MergedCoverageReport [*];
 
-  association [1] TestGroup -> (reports) CoverageReport [1..*];
-  association [*] AggregatedCoverageReport -> (sourceReports) CoverageReport [1..*];
-  composition [1] AggregatedCoverageReport -> (perspectives) CoveragePerspective [1..*];
+  composition [1] TestGroup -> (reports) CoverageReport [1..*];
+  association [*] MergedCoverageReport -> (sourceReports) CoverageReport [1..*];
+  composition [1] MergedCoverageReport -> (perspectives) CoveragePerspective [1..*];
 
   composition [1] CoverageReport -> (directPerspective) CoveragePerspective [1];
-  composition [1] CoverageReport -> (aggregatedPerspectives) CoveragePerspective [*];
+  composition [1] CoverageReport -> (projectedPerspectives) CoveragePerspective [*];
   association [1] CoverageReport -> (type) ReportType [1];
 
   association [1] CoveragePerspective -> (type) PerspectiveType [1];
@@ -152,13 +152,13 @@ classdiagram CoverageDashboard{
     String getFileContent(CoverageSourceFile file);
     List<String> getLineMapping(CoverageSourceFile file);
     List<TemplateUsage> getTemplateUsages(CoverageSourceFile template, CoveragePerspective directPerspective);
-    CoverageReport getLatestComponentTest(TestGroup group);
-    CoverageReport getLatestIntegrationTest(TestGroup group);
+    CoverageReport getLatestGeneratorUnitTest(TestGroup group);
+    CoverageReport getLatestGeneratorExecutionTest(TestGroup group);
     CoverageReport getLatestGeneratedCodeTest(TestGroup group);
     List<Run> getAllRuns();
     GemLineChartData getCciTrajectory();
 
     GemPieChartData getCoverageData(CoveragePerspective perspective);
-    GemPieChartData getAggregatedCoverageData(CoveragePerspective perspective);
+    GemPieChartData getProjectedCoverageData(CoveragePerspective perspective);
   }
 }

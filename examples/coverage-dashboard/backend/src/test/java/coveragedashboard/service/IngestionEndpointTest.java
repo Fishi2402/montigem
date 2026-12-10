@@ -74,9 +74,9 @@ class IngestionEndpointTest {
         .andExpect(jsonPath("$.testGroups[0].name").value("jsweet-test"))
         .andExpect(jsonPath("$.testGroups[0].cci").value(0.85))
         .andExpect(jsonPath("$.testGroups[0].reports[0].type").value("GENERATOR_UNIT_TEST"))
-        .andExpect(jsonPath("$.testGroups[0].reports[0].coverageValue").value(0.85))
+        .andExpect(jsonPath("$.testGroups[0].reports[0].coverageIndex").value(0.85))
         .andExpect(jsonPath("$.mergedReports[0].name").value("Combined E2E"))
-        .andExpect(jsonPath("$.mergedReports[0].coverageValue").value(0.9));
+        .andExpect(jsonPath("$.mergedReports[0].coverageIndex").value(0.9));
   }
 
   @Test

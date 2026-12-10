@@ -1,10 +1,10 @@
 package coveragedashboard.commands;
 
-import coveragedashboard.AggregatedCoverageReport;
 import coveragedashboard.CoverageDashboardManager;
 import coveragedashboard.CoverageModule;
 import coveragedashboard.CoveragePerspective;
 import coveragedashboard.CoverageReport;
+import coveragedashboard.MergedCoverageReport;
 import coveragedashboard.PerspectiveType;
 import coveragedashboard.ReportType;
 import coveragedashboard.Run;
@@ -88,7 +88,7 @@ public class RunCommandsTest extends CoverageDashboardMockTestSetup {
         .build().get();
     CoveragePerspective direct = CoverageDashboardManager.coveragePerspectiveBuilder()
         .name("JAVA")
-        .type(PerspectiveType.MEASURED_ROOT)
+        .type(PerspectiveType.DIRECT)
         .rootModule(rootMod)
         .coverageValue(groupCci)
         .build().get();
@@ -96,7 +96,7 @@ public class RunCommandsTest extends CoverageDashboardMockTestSetup {
         .name("Report-" + commitHash)
         .type(ReportType.GENERATED_CODE_TEST)
         .directPerspective(direct)
-        .coverageValue(groupCci)
+        .coverageIndex(groupCci)
         .build().get();
     TestGroup group = CoverageDashboardManager.testGroupBuilder()
         .name(groupName)
@@ -122,17 +122,17 @@ public class RunCommandsTest extends CoverageDashboardMockTestSetup {
           .build().get();
       CoveragePerspective mergedPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
           .name("FTL")
-          .type(PerspectiveType.AGGREGATED)
+          .type(PerspectiveType.PROJECTED)
           .rootModule(mergedMod)
           .coverageValue(mergedValue)
           .build().get();
-      AggregatedCoverageReport merged = CoverageDashboardManager.aggregatedCoverageReportBuilder()
+      MergedCoverageReport merged = CoverageDashboardManager.mergedCoverageReportBuilder()
           .name(mergedName)
-          .coverageValue(mergedValue)
+          .coverageIndex(mergedValue)
           .sourceReportsAdd(report)
           .perspectivesAdd(mergedPerspective)
           .build().get();
-      runBuilder.aggregatedReportsAdd(merged);
+      runBuilder.mergedReportsAdd(merged);
     }
 
     return runBuilder.build().get();

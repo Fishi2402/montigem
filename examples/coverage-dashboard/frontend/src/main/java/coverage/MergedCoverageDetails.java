@@ -2,10 +2,10 @@ package coverage;
 
 import app.AppRouter;
 import coverage.components.CoverageUtil;
-import coveragedashboard.AggregatedCoverageReport;
 import coveragedashboard.CoveragePerspective;
 import coveragedashboard.CoverageReport;
 import coveragedashboard.CoverageSourceFile;
+import coveragedashboard.MergedCoverageReport;
 import umlp.jsweet.extension.annotation.Component;
 
 import java.util.ArrayList;
@@ -14,9 +14,9 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 @Component
-public class AggregatedCoverageDetails extends AggregatedCoverageDetailsTOP {
+public class MergedCoverageDetails extends MergedCoverageDetailsTOP {
 
-  public AggregatedCoverageDetails() {
+  public MergedCoverageDetails() {
     super();
     this.setActiveFiles(List.of());
   }
@@ -27,13 +27,13 @@ public class AggregatedCoverageDetails extends AggregatedCoverageDetailsTOP {
   }
 
   @Override
-  public String getTitle(AggregatedCoverageReport report) {
-    return "Aggregated Coverage Details: " + report.getName()
-        + " — " + CoverageUtil.formatPercentage(report.getCoverageValue());
+  public String getTitle(MergedCoverageReport report) {
+    return "Merged Coverage Details: " + report.getName()
+        + " — " + CoverageUtil.formatPercentage(report.getCoverageIndex());
   }
 
   @Override
-  public String getProvenanceText(AggregatedCoverageReport report) {
+  public String getProvenanceText(MergedCoverageReport report) {
     List<String> names = new ArrayList<>();
     for (CoverageReport src : report.getSourceReportsList()) {
       names.add(src.getName());

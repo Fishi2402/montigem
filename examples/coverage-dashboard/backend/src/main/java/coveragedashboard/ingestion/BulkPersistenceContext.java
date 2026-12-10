@@ -1,8 +1,5 @@
 package coveragedashboard.ingestion;
 
-import coveragedashboard.AggregatedCoverageReport;
-import coveragedashboard.AggregatedCoverageReportBuilder;
-import coveragedashboard.AggregatedCoverageReportDAO;
 import coveragedashboard.CoverageColumnRange;
 import coveragedashboard.CoverageColumnRangeBuilder;
 import coveragedashboard.CoverageColumnRangeDAO;
@@ -30,6 +27,9 @@ import coveragedashboard.CoverageSourceFileDAO;
 import coveragedashboard.MeasuredLine;
 import coveragedashboard.MeasuredLineBuilder;
 import coveragedashboard.MeasuredLineDAO;
+import coveragedashboard.MergedCoverageReport;
+import coveragedashboard.MergedCoverageReportBuilder;
+import coveragedashboard.MergedCoverageReportDAO;
 import coveragedashboard.Run;
 import coveragedashboard.RunBuilder;
 import coveragedashboard.RunDAO;
@@ -83,7 +83,7 @@ public final class BulkPersistenceContext implements AutoCloseable {
   private final List<CoverageModule> modules = new ArrayList<>();
   private final List<CoveragePerspective> perspectives = new ArrayList<>();
   private final List<CoverageReport> reports = new ArrayList<>();
-  private final List<AggregatedCoverageReport> aggregatedReports = new ArrayList<>();
+  private final List<MergedCoverageReport> mergedReports = new ArrayList<>();
   private final List<TestGroup> testGroups = new ArrayList<>();
   private final List<Run> runs = new ArrayList<>();
 
@@ -223,15 +223,15 @@ public final class BulkPersistenceContext implements AutoCloseable {
     return obj;
   }
 
-  public static AggregatedCoverageReport buildAggregatedCoverageReport(AggregatedCoverageReportBuilder builder) {
+  public static MergedCoverageReport buildMergedCoverageReport(MergedCoverageReportBuilder builder) {
     BulkPersistenceContext ctx = activeContext();
     if (ctx == null) {
       return builder.build().get();
     }
     builder.setINTERNAL_deser_mode(true);
-    AggregatedCoverageReport obj = builder.build().get();
-    CoverageDashboardManager.addWithScopeAggregatedCoverageReport(obj, NotificationScope.MINIMAL);
-    ctx.aggregatedReports.add(obj);
+    MergedCoverageReport obj = builder.build().get();
+    CoverageDashboardManager.addWithScopeMergedCoverageReport(obj, NotificationScope.MINIMAL);
+    ctx.mergedReports.add(obj);
     return obj;
   }
 
@@ -286,8 +286,8 @@ public final class BulkPersistenceContext implements AutoCloseable {
         batch -> ((CoveragePerspectiveDAO) CoverageDashboardDAOFactory.getCoveragePerspectiveDAO()).insertCoveragePerspective(batch));
     flushEntities("CoverageReport", reports,
         batch -> ((CoverageReportDAO) CoverageDashboardDAOFactory.getCoverageReportDAO()).insertCoverageReport(batch));
-    flushEntities("AggregatedCoverageReport", aggregatedReports,
-        batch -> ((AggregatedCoverageReportDAO) CoverageDashboardDAOFactory.getAggregatedCoverageReportDAO()).insertAggregatedCoverageReport(batch));
+    flushEntities("MergedCoverageReport", mergedReports,
+        batch -> ((MergedCoverageReportDAO) CoverageDashboardDAOFactory.getMergedCoverageReportDAO()).insertMergedCoverageReport(batch));
     flushEntities("TestGroup", testGroups,
         batch -> ((TestGroupDAO) CoverageDashboardDAOFactory.getTestGroupDAO()).insertTestGroup(batch));
     flushEntities("Run", runs,
@@ -354,22 +354,22 @@ public final class BulkPersistenceContext implements AutoCloseable {
         batch -> CoverageDashboardDAOFactory.getAssocCoverageReport_coverageReport_directPerspective_coveragePerspectiveDAO()
             .addManyCoverageReport_coverageReport_directPerspective_coveragePerspective(batch));
 
-    flushAssoc("CoverageReport.aggregatedPerspectives",
-        collectMultiAssoc(reports, CoverageReport::getGemId, o -> o._internal_getAggregatedPerspectivesGemList().getIDs()),
-        batch -> CoverageDashboardDAOFactory.getAssocCoverageReport_coverageReport_aggregatedPerspectives_coveragePerspectiveDAO()
-            .addManyCoverageReport_coverageReport_aggregatedPerspectives_coveragePerspective(batch));
+    flushAssoc("CoverageReport.projectedPerspectives",
+        collectMultiAssoc(reports, CoverageReport::getGemId, o -> o._internal_getProjectedPerspectivesGemList().getIDs()),
+        batch -> CoverageDashboardDAOFactory.getAssocCoverageReport_coverageReport_projectedPerspectives_coveragePerspectiveDAO()
+            .addManyCoverageReport_coverageReport_projectedPerspectives_coveragePerspective(batch));
 
-    flushAssoc("AggregatedCoverageReport.sourceReports",
-        collectMultiAssoc(aggregatedReports, AggregatedCoverageReport::getGemId,
+    flushAssoc("MergedCoverageReport.sourceReports",
+        collectMultiAssoc(mergedReports, MergedCoverageReport::getGemId,
             o -> o._internal_getSourceReportsGemList().getIDs()),
-        batch -> CoverageDashboardDAOFactory.getAssocAggregatedCoverageReport_aggregatedCoverageReport_sourceReports_coverageReportDAO()
-            .addManyAggregatedCoverageReport_aggregatedCoverageReport_sourceReports_coverageReport(batch));
+        batch -> CoverageDashboardDAOFactory.getAssocMergedCoverageReport_mergedCoverageReport_sourceReports_coverageReportDAO()
+            .addManyMergedCoverageReport_mergedCoverageReport_sourceReports_coverageReport(batch));
 
-    flushAssoc("AggregatedCoverageReport.perspectives",
-        collectMultiAssoc(aggregatedReports, AggregatedCoverageReport::getGemId,
+    flushAssoc("MergedCoverageReport.perspectives",
+        collectMultiAssoc(mergedReports, MergedCoverageReport::getGemId,
             o -> o._internal_getPerspectivesGemList().getIDs()),
-        batch -> CoverageDashboardDAOFactory.getAssocAggregatedCoverageReport_aggregatedCoverageReport_perspectives_coveragePerspectiveDAO()
-            .addManyAggregatedCoverageReport_aggregatedCoverageReport_perspectives_coveragePerspective(batch));
+        batch -> CoverageDashboardDAOFactory.getAssocMergedCoverageReport_mergedCoverageReport_perspectives_coveragePerspectiveDAO()
+            .addManyMergedCoverageReport_mergedCoverageReport_perspectives_coveragePerspective(batch));
 
     flushAssoc("TestGroup.reports",
         collectMultiAssoc(testGroups, TestGroup::getGemId, o -> o._internal_getReportsGemList().getIDs()),
@@ -381,10 +381,10 @@ public final class BulkPersistenceContext implements AutoCloseable {
         batch -> CoverageDashboardDAOFactory.getAssocRun_run_testGroups_testGroupDAO()
             .addManyRun_run_testGroups_testGroup(batch));
 
-    flushAssoc("Run.aggregatedReports",
-        collectMultiAssoc(runs, Run::getGemId, o -> o._internal_getAggregatedReportsGemList().getIDs()),
-        batch -> CoverageDashboardDAOFactory.getAssocRun_run_aggregatedReports_aggregatedCoverageReportDAO()
-            .addManyRun_run_aggregatedReports_aggregatedCoverageReport(batch));
+    flushAssoc("Run.mergedReports",
+        collectMultiAssoc(runs, Run::getGemId, o -> o._internal_getMergedReportsGemList().getIDs()),
+        batch -> CoverageDashboardDAOFactory.getAssocRun_run_mergedReports_mergedCoverageReportDAO()
+            .addManyRun_run_mergedReports_mergedCoverageReport(batch));
 
     long elapsedMs = System.currentTimeMillis() - startMs;
     Log.info(
@@ -478,7 +478,7 @@ public final class BulkPersistenceContext implements AutoCloseable {
     modules.clear();
     perspectives.clear();
     reports.clear();
-    aggregatedReports.clear();
+    mergedReports.clear();
     testGroups.clear();
     runs.clear();
   }

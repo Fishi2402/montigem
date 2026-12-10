@@ -1,6 +1,6 @@
 package coveragedashboard.ingestion;
 
-import coveragedashboard.AggregatedCoverageReport;
+import coveragedashboard.MergedCoverageReport;
 import coveragedashboard.ArtifactCategory;
 import coveragedashboard.CoverageDashboardManager;
 import coveragedashboard.CoverageLine;
@@ -42,7 +42,7 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
         measuredLine(2, 1, 0));
 
     CoverageReportMerger merger = new CoverageReportMerger();
-    AggregatedCoverageReport merged = merger.mergeReports(
+    MergedCoverageReport merged = merger.mergeReports(
         "Combined E2E",
         List.of(r1, r2),
         List.of("FTL"),
@@ -55,9 +55,9 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
 
     CoveragePerspective mergedFtl = merged.getPerspectives(0);
     assertEquals("FTL", mergedFtl.getName());
-    assertEquals(PerspectiveType.AGGREGATED, mergedFtl.getType());
+    assertEquals(PerspectiveType.PROJECTED, mergedFtl.getType());
     assertEquals(1.0, mergedFtl.getCoverageValue(), EPS);
-    assertEquals(1.0, merged.getCoverageValue(), EPS);
+    assertEquals(1.0, merged.getCoverageIndex(), EPS);
   }
 
   @Test
@@ -67,7 +67,7 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
 
     CoverageReportMerger merger = new CoverageReportMerger();
     // Both reports have JAVA (direct, 100%) and FTL (merged: 100%)
-    AggregatedCoverageReport merged = merger.mergeReports(
+    MergedCoverageReport merged = merger.mergeReports(
         "Combined Multi",
         List.of(r1, r2),
         List.of("FTL", "JAVA"),
@@ -75,7 +75,7 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
     );
 
     assertEquals(2, merged.getPerspectivesList().size());
-    assertEquals(1.0, merged.getCoverageValue(), EPS);
+    assertEquals(1.0, merged.getCoverageIndex(), EPS);
 
     // Requesting a perspective that doesn't exist in either report must fail
     assertThrows(IllegalArgumentException.class, () ->
@@ -117,7 +117,7 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
     CoverageModule ftlRoot = aggregator.groupFilesInModules(List.of(ftlFile));
     CoveragePerspective ftlPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
         .name("FTL")
-        .type(PerspectiveType.AGGREGATED)
+        .type(PerspectiveType.PROJECTED)
         .rootModule(ftlRoot)
         .coverageValue(cov / 2.0)
         .build().get();
@@ -138,7 +138,7 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
     CoverageModule javaRoot = aggregator.groupFilesInModules(List.of(javaFile));
     CoveragePerspective javaPerspective = CoverageDashboardManager.coveragePerspectiveBuilder()
         .name("JAVA")
-        .type(PerspectiveType.MEASURED_ROOT)
+        .type(PerspectiveType.DIRECT)
         .rootModule(javaRoot)
         .coverageValue(1.0)
         .build().get();
@@ -147,8 +147,8 @@ public class CoverageReportMergerTest extends CoverageDashboardMockTestSetup {
         .name(name)
         .type(ReportType.GENERATED_CODE_TEST)
         .directPerspective(javaPerspective)
-        .aggregatedPerspectivesAdd(ftlPerspective)
-        .coverageValue(cov == 0 ? 0.0 : 2.0 / (1.0 + 2.0 / cov))
+        .projectedPerspectivesAdd(ftlPerspective)
+        .coverageIndex(cov == 0 ? 0.0 : 2.0 / (1.0 + 2.0 / cov))
         .build().get();
   }
 }

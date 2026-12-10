@@ -217,32 +217,32 @@ class JacocoXmlCoverageParser implements CoverageReportParser {
         CoverageDashboardManager.coveragePerspectiveBuilder()
             .name("JAVA")
             .rootModule(rootModule)
-            .type(PerspectiveType.MEASURED_ROOT)
+            .type(PerspectiveType.DIRECT)
             .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics())));
 
-    List<CoveragePerspective> aggregatedPerspectives = new ArrayList<>();
+    List<CoveragePerspective> projectedPerspectives = new ArrayList<>();
     CoverageModule ftlModule = moduleAggregator.groupDependentFilesByExtension("ftl", parsedFiles);
     if (!ftlModule.getSubModulesList().isEmpty() || !ftlModule.getSourceFilesList().isEmpty()) {
       CoveragePerspective ftlPerspective = BulkPersistenceContext.buildCoveragePerspective(
           CoverageDashboardManager.coveragePerspectiveBuilder()
               .name("FTL")
               .rootModule(ftlModule)
-              .type(PerspectiveType.AGGREGATED)
-              .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics())));
-      aggregatedPerspectives.add(ftlPerspective);
+              .type(PerspectiveType.PROJECTED)
+              .coverageValue(CciCalculator.computeProjectedPerspectiveCoverage(ftlModule.getMetrics())));
+      projectedPerspectives.add(ftlPerspective);
     }
 
-    double reportCoverage = CciCalculator.computeReportCoverage(
-        directPerspective, aggregatedPerspectives, perspectiveWeights);
+    double reportCoverage = CciCalculator.computeReportCoverageIndex(
+        directPerspective, projectedPerspectives, perspectiveWeights);
 
     CoverageReportBuilder reportBuilder = CoverageDashboardManager.coverageReportBuilder()
         .name(reportName)
         .type(this.type)
         .directPerspective(directPerspective)
-        .coverageValue(reportCoverage);
+        .coverageIndex(reportCoverage);
 
-    for (CoveragePerspective aggregated : aggregatedPerspectives) {
-      reportBuilder.aggregatedPerspectivesAdd(aggregated);
+    for (CoveragePerspective projected : projectedPerspectives) {
+      reportBuilder.projectedPerspectivesAdd(projected);
     }
 
     return BulkPersistenceContext.buildCoverageReport(reportBuilder);

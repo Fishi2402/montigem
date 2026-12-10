@@ -2,7 +2,6 @@ package coveragedashboard.ingestion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import coveragedashboard.AggregatedCoverageReport;
 import coveragedashboard.ArtifactCategory;
 import coveragedashboard.ColumnRangeType;
 import coveragedashboard.CoverageColumnRange;
@@ -16,6 +15,7 @@ import coveragedashboard.CoverageReport;
 import coveragedashboard.CoverageScope;
 import coveragedashboard.CoverageSourceFile;
 import coveragedashboard.MeasuredLine;
+import coveragedashboard.MergedCoverageReport;
 import coveragedashboard.PerspectiveType;
 import coveragedashboard.ReportType;
 import coveragedashboard.Run;
@@ -150,27 +150,27 @@ class BulkPersistenceContextTest {
 
       CoveragePerspective direct = BulkPersistenceContext.buildCoveragePerspective(
           CoverageDashboardManager.coveragePerspectiveBuilder()
-              .name("JAVA").type(PerspectiveType.MEASURED_ROOT).rootModule(rootModule).coverageValue(0.8));
+              .name("JAVA").type(PerspectiveType.DIRECT).rootModule(rootModule).coverageValue(0.8));
 
       CoveragePerspective aggFtl = BulkPersistenceContext.buildCoveragePerspective(
           CoverageDashboardManager.coveragePerspectiveBuilder()
-              .name("FTL").type(PerspectiveType.AGGREGATED).rootModule(ftlModule).coverageValue(1.0));
+              .name("FTL").type(PerspectiveType.PROJECTED).rootModule(ftlModule).coverageValue(1.0));
 
       CoverageReport report = BulkPersistenceContext.buildCoverageReport(
           CoverageDashboardManager.coverageReportBuilder()
               .name("Unit Report").type(ReportType.GENERATED_CODE_TEST)
               .directPerspective(direct)
-              .aggregatedPerspectivesAdd(aggFtl)
-              .coverageValue(0.88));
+              .projectedPerspectivesAdd(aggFtl)
+              .coverageIndex(0.88));
 
       CoverageModule mergedMod = aggregator.mergeFilesInModules(List.of(templateFile));
       CoveragePerspective mergedFtl = BulkPersistenceContext.buildCoveragePerspective(
           CoverageDashboardManager.coveragePerspectiveBuilder()
-              .name("FTL").type(PerspectiveType.AGGREGATED).rootModule(mergedMod).coverageValue(1.0));
+              .name("FTL").type(PerspectiveType.PROJECTED).rootModule(mergedMod).coverageValue(1.0));
 
-      AggregatedCoverageReport mergedReport = BulkPersistenceContext.buildAggregatedCoverageReport(
-          CoverageDashboardManager.aggregatedCoverageReportBuilder()
-              .name("Merged FTL").coverageValue(1.0)
+      MergedCoverageReport mergedReport = BulkPersistenceContext.buildMergedCoverageReport(
+          CoverageDashboardManager.mergedCoverageReportBuilder()
+              .name("Merged FTL").coverageIndex(1.0)
               .sourceReportsAdd(report)
               .perspectivesAdd(mergedFtl));
 
@@ -184,7 +184,7 @@ class BulkPersistenceContextTest {
               .timestamp(LocalDateTime.of(2026, 11, 29, 21, 0))
               .cci(1.0)
               .testGroupsAdd(group)
-              .aggregatedReportsAdd(mergedReport));
+              .mergedReportsAdd(mergedReport));
 
       runId = run.getGemId();
       bulk.flush();
@@ -199,7 +199,7 @@ class BulkPersistenceContextTest {
     assertEquals("abc12345", reloadedRun.getCommitHash());
     assertEquals(1.0, reloadedRun.getCci(), 1e-6);
     assertEquals(1, reloadedRun.getTestGroupsList().size());
-    assertEquals(1, reloadedRun.getAggregatedReportsList().size());
+    assertEquals(1, reloadedRun.getMergedReportsList().size());
 
     TestGroup reloadedGroup = reloadedRun.getTestGroups(0);
     assertEquals("demo-group", reloadedGroup.getName());
@@ -207,7 +207,7 @@ class BulkPersistenceContextTest {
 
     CoverageReport reloadedReport = reloadedGroup.getReports(0);
     assertEquals("Unit Report", reloadedReport.getName());
-    assertEquals(1, reloadedReport.getAggregatedPerspectivesList().size());
+    assertEquals(1, reloadedReport.getProjectedPerspectivesList().size());
 
     CoverageModule reloadedRoot = reloadedReport.getDirectPerspective().getRootModule();
     assertEquals(4, reloadedRoot.getMetrics().getCoveredInstructions());
@@ -235,7 +235,7 @@ class BulkPersistenceContextTest {
     assertTrue(foundMeasuredWithColRange, "MeasuredLine + CoverageColumnRange must reload");
     assertTrue(foundUnmapped, "UnmappedLine must reload");
 
-    AggregatedCoverageReport reloadedMerged = reloadedRun.getAggregatedReports(0);
+    MergedCoverageReport reloadedMerged = reloadedRun.getMergedReports(0);
     assertEquals("Merged FTL", reloadedMerged.getName());
     assertEquals(1, reloadedMerged.getSourceReportsList().size());
     assertEquals(1, reloadedMerged.getPerspectivesList().size());
@@ -310,7 +310,7 @@ class BulkPersistenceContextTest {
     assertEquals(1, response.testGroups().get(0).reports().size());
     assertEquals("JaCoCo SQL Report", response.testGroups().get(0).reports().get(0).name());
     assertEquals(ReportType.GENERATOR_UNIT_TEST, response.testGroups().get(0).reports().get(0).type());
-    assertEquals(1.0, response.testGroups().get(0).reports().get(0).coverageValue(), 1e-6);
+    assertEquals(1.0, response.testGroups().get(0).reports().get(0).coverageIndex(), 1e-6);
     assertEquals(0, response.mergedReports().size());
 
     // Confirm the ingested Run is persisted in H2 SQL

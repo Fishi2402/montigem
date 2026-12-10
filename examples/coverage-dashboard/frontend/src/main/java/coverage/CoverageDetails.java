@@ -47,7 +47,7 @@ public class CoverageDetails extends CoverageDetailsTOP {
   public Boolean isSourceMapViewRequired (CoverageReport report, CoveragePerspective perspective) {
     // We have only mapping for now when this is generated code, and we watch the "root"
     if(report.getType() == ReportType.GENERATED_CODE_TEST
-        && perspective.getType() == PerspectiveType.MEASURED_ROOT)
+        && perspective.getType() == PerspectiveType.DIRECT)
       return true;
     else
       return false;
@@ -55,9 +55,9 @@ public class CoverageDetails extends CoverageDetailsTOP {
 
   @Override
   public Boolean isUsageViewRequired(CoverageReport report, CoveragePerspective perspective){
-    // We have this currently only for aggregated files
+    // We have this currently only for direct files
     if(report.getType() == ReportType.GENERATED_CODE_TEST
-        && perspective.getType() == PerspectiveType.AGGREGATED)
+        && perspective.getType() == PerspectiveType.DIRECT)
       return true;
     else
       return false;

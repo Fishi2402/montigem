@@ -29,11 +29,11 @@ public record RunIngestionResponse(
   public record ReportSummary(
       String name,
       ReportType type,
-      double coverageValue
+      double coverageIndex
   ) {}
 
   public record MergedReportSummary(
       String name,
-      double coverageValue
+      double coverageIndex
   ) {}
 }

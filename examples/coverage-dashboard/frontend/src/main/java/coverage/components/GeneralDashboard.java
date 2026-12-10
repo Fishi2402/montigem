@@ -3,9 +3,9 @@ package coverage.components;
 import coveragedashboard.CoverageReport;
 import coveragedashboard.Run;
 import coveragedashboard.TestGroup;
-import coveragedashboard.commands.GetLatestComponentTest;
+import coveragedashboard.commands.GetLatestGeneratorUnitTest;
 import coveragedashboard.commands.GetLatestGeneratedCodeTest;
-import coveragedashboard.commands.GetLatestIntegrationTest;
+import coveragedashboard.commands.GetLatestGeneratorExecutionTest;
 import umlp.backendrte.command.CommandManager;
 import umlp.backendrte.command.CommandResult;
 import umlp.jsweet.extension.annotation.Component;
@@ -48,8 +48,8 @@ public class GeneralDashboard extends GeneralDashboardTOP {
   }
 
   @Override
-  public Boolean hasAggregatedReports(Run run) {
-    return run != null && !run.getAggregatedReportsList().isEmpty();
+  public Boolean hasMergedReports(Run run) {
+    return run != null && !run.getMergedReportsList().isEmpty();
   }
 
   @Override
@@ -60,12 +60,12 @@ public class GeneralDashboard extends GeneralDashboardTOP {
   public List<CoverageReport> getReportsForGroup(TestGroup group) {
     List<CoverageReport> reports = new ArrayList<>();
 
-    CommandResult<CoverageReport> resComp = CommandManager.executeCommand(new GetLatestComponentTest(group.getGemId()));
+    CommandResult<CoverageReport> resComp = CommandManager.executeCommand(new GetLatestGeneratorUnitTest(group.getGemId()));
     if (resComp.isSuccessful() && resComp.isSimpleResult() && resComp.asSimpleResult().get() != null) {
       reports.add(resComp.asSimpleResult().get());
     }
 
-    CommandResult<CoverageReport> resIt = CommandManager.executeCommand(new GetLatestIntegrationTest(group.getGemId()));
+    CommandResult<CoverageReport> resIt = CommandManager.executeCommand(new GetLatestGeneratorExecutionTest(group.getGemId()));
     if (resIt.isSuccessful() && resIt.isSimpleResult() && resIt.asSimpleResult().get() != null) {
       reports.add(resIt.asSimpleResult().get());
     }

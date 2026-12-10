@@ -36,11 +36,11 @@ public final class CciCalculator {
   }
 
   /**
-   * Computes the normalized coverage ratio {@code C in [0, 1]} for an aggregated perspective:
+   * Computes the normalized coverage ratio {@code C in [0, 1]} for a projected perspective:
    * {@code (L_covered + 0.5 * L_partial) / (L_covered + L_partial + L_missed)}.
    * Unmapped lines are excluded from the denominator.
    */
-  public static double computeAggregatedPerspectiveCoverage(CoverageMetrics metrics) {
+  public static double computeProjectedPerspectiveCoverage(CoverageMetrics metrics) {
     if (metrics == null) {
       return 0.0;
     }
@@ -55,22 +55,22 @@ public final class CciCalculator {
   }
 
   /**
-   * Computes the weighted harmonic mean over a report's direct perspective and all aggregated perspectives.
+   * Computes the weighted harmonic mean over a report's direct perspective and all projected perspectives.
    *
    * @param directPerspective      the direct perspective (must not be null)
-   * @param aggregatedPerspectives optional list of aggregated perspectives
+   * @param projectedPerspectives  optional list of projected perspectives
    * @param perspectiveWeights     optional map of perspective name (e.g. "TS", "JAVA", "FTL") to positive weight
    */
-  public static double computeReportCoverage(
+  public static double computeReportCoverageIndex(
       CoveragePerspective directPerspective,
-      List<CoveragePerspective> aggregatedPerspectives,
+      List<CoveragePerspective> projectedPerspectives,
       Map<String, Double> perspectiveWeights) {
     List<CoveragePerspective> all = new ArrayList<>();
     if (directPerspective != null) {
       all.add(directPerspective);
     }
-    if (aggregatedPerspectives != null) {
-      all.addAll(aggregatedPerspectives);
+    if (projectedPerspectives != null) {
+      all.addAll(projectedPerspectives);
     }
     return computePerspectivesCci(all, perspectiveWeights);
   }
@@ -118,7 +118,7 @@ public final class CciCalculator {
   }
 
   /**
-   * Computes the flat Run-level Composite Coverage Index (CCI) from precomputed report/aggregated
+   * Computes the flat Run-level Composite Coverage Index (CCI) from precomputed report/merged
    * coverage values and optional weights.
    */
   public static double computeRunCciFromValues(List<Double> coverageValues, List<Double> weights) {
@@ -181,7 +181,7 @@ public final class CciCalculator {
     }
     List<Double> values = new ArrayList<>(reports.size());
     for (CoverageReport report : reports) {
-      values.add(report.getCoverageValue());
+      values.add(report.getCoverageIndex());
     }
     return weightedHarmonicMean(values, weights);
   }

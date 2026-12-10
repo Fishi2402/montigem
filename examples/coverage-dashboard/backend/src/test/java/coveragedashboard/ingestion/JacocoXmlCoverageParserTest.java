@@ -65,9 +65,9 @@ public class JacocoXmlCoverageParserTest extends CoverageDashboardMockTestSetup 
     assertEquals(ReportType.GENERATED_CODE_TEST, report.getType());
     assertEquals("JAVA", report.getDirectPerspective().getName());
 
-    // Verify that aggregated FTL perspective was generated via source-mapping
-    assertFalse(report.getAggregatedPerspectivesList().isEmpty(), "Aggregated perspectives should not be empty");
-    CoveragePerspective ftlPerspective = report.getAggregatedPerspectivesList().stream()
+    // Verify that projected FTL perspective was generated via source-mapping
+    assertFalse(report.getProjectedPerspectivesList().isEmpty(), "Projected perspectives should not be empty");
+    CoveragePerspective ftlPerspective = report.getProjectedPerspectivesList().stream()
         .filter(p -> "FTL".equals(p.getName()))
         .findFirst()
         .orElse(null);
@@ -105,7 +105,7 @@ public class JacocoXmlCoverageParserTest extends CoverageDashboardMockTestSetup 
       CoverageReport report = parser.parse(xmlPath.toFile(), "Assoc Real Test", basePath, repoRoot, null);
       assertNotNull(report);
       assertNotNull(report.getDirectPerspective());
-      assertFalse(report.getAggregatedPerspectivesList().isEmpty(), "Aggregated perspectives should be generated for real assoc report");
+      assertFalse(report.getProjectedPerspectivesList().isEmpty(), "Projected perspectives should be generated for real assoc report");
     }
   }
 }

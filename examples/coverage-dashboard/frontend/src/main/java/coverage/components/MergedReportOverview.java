@@ -1,9 +1,9 @@
 package coverage.components;
 
 import app.AppRouter;
-import coveragedashboard.AggregatedCoverageReport;
 import coveragedashboard.CoveragePerspective;
 import coveragedashboard.CoverageReport;
+import coveragedashboard.MergedCoverageReport;
 import umlp.jsweet.extension.annotation.Component;
 
 import java.util.ArrayList;
@@ -11,19 +11,19 @@ import java.util.List;
 import java.util.function.Consumer;
 
 @Component
-public class AggregatedReportOverview extends AggregatedReportOverviewTOP {
+public class MergedReportOverview extends MergedReportOverviewTOP {
 
-  public AggregatedReportOverview() {
+  public MergedReportOverview() {
     super();
   }
 
   @Override
-  public String getReportTitle(AggregatedCoverageReport report) {
-    return report.getName() + " — " + CoverageUtil.formatPercentage(report.getCoverageValue());
+  public String getReportTitle(MergedCoverageReport report) {
+    return report.getName() + " — " + CoverageUtil.formatPercentage(report.getCoverageIndex());
   }
 
   @Override
-  public String getProvenanceText(AggregatedCoverageReport report) {
+  public String getProvenanceText(MergedCoverageReport report) {
     List<String> names = new ArrayList<>();
     for (CoverageReport src : report.getSourceReportsList()) {
       names.add(src.getName());
@@ -37,11 +37,11 @@ public class AggregatedReportOverview extends AggregatedReportOverviewTOP {
   }
 
   @Override
-  public Consumer<Void> showDetails(AggregatedCoverageReport report) {
+  public Consumer<Void> showDetails(MergedCoverageReport report) {
     return $ -> {
       if (!report.getPerspectivesList().isEmpty()) {
         CoveragePerspective first = report.getPerspectives(0);
-        AppRouter.navigateToCoverageAggregatedCoverageDetails(report.getGemId(), first.getGemId());
+        AppRouter.navigateToCoverageMergedCoverageDetails(report.getGemId(), first.getGemId());
       }
     };
   }

@@ -9,13 +9,13 @@ import mc.fenix.basic.GemText;
 import mc.fenix.basic.GemButton;
 
 import coverage.components.ReportOverview;
-import coverage.components.AggregatedReportOverview;
+import coverage.components.MergedReportOverview;
 
 import CoverageDashboard.App;
 import CoverageDashboard.Run;
 import CoverageDashboard.TestGroup;
 import CoverageDashboard.CoverageReport;
-import CoverageDashboard.AggregatedCoverageReport;
+import CoverageDashboard.MergedCoverageReport;
 
 component GeneralDashboard(App app, List<Run> runs) {
   @GemColumn(
@@ -60,9 +60,9 @@ component GeneralDashboard(App app, List<Run> runs) {
             ]
           )
         );
-        @guard(hasAggregatedReports(run)) {
-          aggregatedSectionCard@GemCard(
-            title = "Aggregated Generator Coverage (Merged Suites)",
+        @guard(hasMergedReports(run)) {
+          mergedSectionCard@GemCard(
+            title = "Merged Generator Coverage (Merged Suites)",
             width = "100%",
             component = @GemGrid(
               width = "100%",
@@ -72,8 +72,8 @@ component GeneralDashboard(App app, List<Run> runs) {
               x = ["1fr", "1fr"],
               rows = [
                 [
-                  @iterate(AggregatedCoverageReport mergedReport : run.aggregatedReports){
-                    @AggregatedReportOverview(app = app, report = mergedReport);
+                  @iterate(MergedCoverageReport mergedReport : run.mergedReports){
+                    @MergedReportOverview(app = app, report = mergedReport);
                   }
                 ]
               ]

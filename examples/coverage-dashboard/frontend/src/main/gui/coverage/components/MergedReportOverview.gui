@@ -9,11 +9,11 @@ import mc.fenix.basic.GemText;
 
 import mc.fenix.charts.GemPieChart;
 
-import CoverageDashboard.AggregatedCoverageReport;
+import CoverageDashboard.MergedCoverageReport;
 import CoverageDashboard.CoveragePerspective;
 import CoverageDashboard.App;
 
-component AggregatedReportOverview(App app, AggregatedCoverageReport report) {
+component MergedReportOverview(App app, MergedCoverageReport report) {
   @guard(report != null) {
     mergedCard@GemCard(
       title = getReportTitle(report),
@@ -39,7 +39,7 @@ component AggregatedReportOverview(App app, AggregatedCoverageReport report) {
                       y = ["300px"],
                       rows = [
                         [
-                          @GemPieChart(data = app.getAggregatedCoverageData(perspective))
+                          @GemPieChart(data = app.getProjectedCoverageData(perspective))
                         ]
                       ]
                     )

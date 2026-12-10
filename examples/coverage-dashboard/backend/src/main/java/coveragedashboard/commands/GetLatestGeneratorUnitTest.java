@@ -11,9 +11,9 @@ import umlp.jsweet.extension.annotation.BackendOnlyModes;
 
 import java.util.Optional;
 
-public class GetLatestComponentTest extends GetLatestComponentTestTOP {
+public class GetLatestGeneratorUnitTest extends GetLatestGeneratorUnitTestTOP {
 
-  public GetLatestComponentTest(long groupGemId){
+  public GetLatestGeneratorUnitTest(long groupGemId){
     super(groupGemId);
   }
 

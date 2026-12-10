@@ -39,10 +39,10 @@ public class CciCalculatorTest extends CoverageDashboardMockTestSetup {
   void computesAggregatedPerspectiveCoverageExcludingUnmapped() {
     // (6 + 0.5 * 2) / (6 + 2 + 2) = 7 / 10 = 0.7; unmapped=50 must not affect ratio
     CoverageMetrics m = metrics(0, 0, 6, 2, 2, 50);
-    assertEquals(0.7, CciCalculator.computeAggregatedPerspectiveCoverage(m), EPS);
+    assertEquals(0.7, CciCalculator.computeProjectedPerspectiveCoverage(m), EPS);
 
     CoverageMetrics onlyUnmapped = metrics(0, 0, 0, 0, 0, 42);
-    assertEquals(0.0, CciCalculator.computeAggregatedPerspectiveCoverage(onlyUnmapped), EPS);
+    assertEquals(0.0, CciCalculator.computeProjectedPerspectiveCoverage(onlyUnmapped), EPS);
   }
 
   @Test
@@ -75,14 +75,14 @@ public class CciCalculatorTest extends CoverageDashboardMockTestSetup {
 
   @Test
   void computesReportTestGroupAndFlatRunCci() {
-    CoveragePerspective ts = perspective("TS", PerspectiveType.MEASURED_ROOT, 0.8);
-    CoveragePerspective ftl = perspective("FTL", PerspectiveType.AGGREGATED, 0.4);
+    CoveragePerspective ts = perspective("TS", PerspectiveType.DIRECT, 0.8);
+    CoveragePerspective ftl = perspective("FTL", PerspectiveType.PROJECTED, 0.4);
 
-    double reportCovDefault = CciCalculator.computeReportCoverage(ts, List.of(ftl), null);
+    double reportCovDefault = CciCalculator.computeReportCoverageIndex(ts, List.of(ftl), null);
     assertEquals(2.0 / (1.0 / 0.8 + 1.0 / 0.4), reportCovDefault, EPS);
 
     // Custom perspective weights: FTL weighted 3x TS
-    double reportCovWeighted = CciCalculator.computeReportCoverage(
+    double reportCovWeighted = CciCalculator.computeReportCoverageIndex(
         ts, List.of(ftl), Map.of("TS", 1.0, "FTL", 3.0));
     assertEquals(1.0 / (0.25 / 0.8 + 0.75 / 0.4), reportCovWeighted, EPS);
 
@@ -126,12 +126,12 @@ public class CciCalculatorTest extends CoverageDashboardMockTestSetup {
   }
 
   private CoverageReport report(String name, double value) {
-    CoveragePerspective p = perspective("JAVA", PerspectiveType.MEASURED_ROOT, value);
+    CoveragePerspective p = perspective("JAVA", PerspectiveType.DIRECT, value);
     return CoverageDashboardManager.coverageReportBuilder()
         .name(name)
         .type(ReportType.GENERATOR_UNIT_TEST)
         .directPerspective(p)
-        .coverageValue(value)
+        .coverageIndex(value)
         .build().get();
   }
 }

@@ -1,7 +1,7 @@
 package coveragedashboard.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import coveragedashboard.AggregatedCoverageReport;
+import coveragedashboard.MergedCoverageReport;
 import coveragedashboard.CoverageDashboardManager;
 import coveragedashboard.CoverageReport;
 import coveragedashboard.Run;
@@ -268,7 +268,7 @@ public class RunIngestionService {
           groupBuilder.reportsAdd(report);
           groupReports.add(report);
           reportSummaries.add(new RunIngestionResponse.ReportSummary(
-              report.getName(), report.getType(), report.getCoverageValue()));
+              report.getName(), report.getType(), report.getCoverageIndex()));
           allReports.add(report);
           reportsByName.put(reportEntry.name(), report);
 
@@ -291,10 +291,10 @@ public class RunIngestionService {
             persistedGroup.getName(), persistedGroup.getCci(), reportSummaries));
       }
 
-      // Build explicit AggregatedCoverageReports and track replaced source reports
-      List<AggregatedCoverageReport> aggregatedReports = new ArrayList<>();
+      // Build explicit MergedCoverageReports and track replaced source reports
+      List<MergedCoverageReport> mergedReports = new ArrayList<>();
       List<RunIngestionResponse.MergedReportSummary> mergedSummaries = new ArrayList<>();
-      List<Double> aggregatedReportWeights = new ArrayList<>();
+      List<Double> mergedReportWeights = new ArrayList<>();
       Set<String> replacedReportNames = new HashSet<>();
 
       if (manifest.mergedReports() != null) {
@@ -305,7 +305,7 @@ public class RunIngestionService {
             replacedReportNames.add(srcName);
           }
 
-          AggregatedCoverageReport merged;
+          MergedCoverageReport merged;
           try {
             merged = reportMerger.mergeReports(
                 mergedEntry.name(),
@@ -317,13 +317,13 @@ public class RunIngestionService {
             throw new InvalidIngestionRequestException(e.getMessage(), e);
           }
 
-          aggregatedReports.add(merged);
+          mergedReports.add(merged);
           mergedSummaries.add(new RunIngestionResponse.MergedReportSummary(
-              merged.getName(), merged.getCoverageValue()));
+              merged.getName(), merged.getCoverageIndex()));
           if (mergedEntry.weight() != null) {
             hasAnyWeight = true;
           }
-          aggregatedReportWeights.add(mergedEntry.weight() != null ? mergedEntry.weight() : 1.0);
+          mergedReportWeights.add(mergedEntry.weight() != null ? mergedEntry.weight() : 1.0);
         }
       }
 
@@ -333,13 +333,13 @@ public class RunIngestionService {
       for (int i = 0; i < allReports.size(); i++) {
         CoverageReport report = allReports.get(i);
         if (!replacedReportNames.contains(report.getName())) {
-          runCciValues.add(report.getCoverageValue());
+          runCciValues.add(report.getCoverageIndex());
           runCciWeights.add(allReportWeights.get(i));
         }
       }
-      for (int i = 0; i < aggregatedReports.size(); i++) {
-        runCciValues.add(aggregatedReports.get(i).getCoverageValue());
-        runCciWeights.add(aggregatedReportWeights.get(i));
+      for (int i = 0; i < mergedReports.size(); i++) {
+        runCciValues.add(mergedReports.get(i).getCoverageIndex());
+        runCciWeights.add(mergedReportWeights.get(i));
       }
 
       double runCci = CciCalculator.computeRunCciFromValues(
@@ -355,8 +355,8 @@ public class RunIngestionService {
       for (TestGroup group : persistedGroups) {
         runBuilder.testGroupsAdd(group);
       }
-      for (AggregatedCoverageReport merged : aggregatedReports) {
-        runBuilder.aggregatedReportsAdd(merged);
+      for (MergedCoverageReport merged : mergedReports) {
+        runBuilder.mergedReportsAdd(merged);
       }
 
       Run run = BulkPersistenceContext.buildRun(runBuilder);
@@ -397,15 +397,15 @@ public class RunIngestionService {
             group.getCci(),
             group.getReportsList().stream()
                 .map(report -> new RunIngestionResponse.ReportSummary(
-                    report.getName(), report.getType(), report.getCoverageValue()))
+                    report.getName(), report.getType(), report.getCoverageIndex()))
                 .toList()
         ))
         .toList();
 
-    List<RunIngestionResponse.MergedReportSummary> mergedSummaries = run.getAggregatedReportsList().stream()
+    List<RunIngestionResponse.MergedReportSummary> mergedSummaries = run.getMergedReportsList().stream()
         .map(merged -> new RunIngestionResponse.MergedReportSummary(
             merged.getName(),
-            merged.getCoverageValue()
+            merged.getCoverageIndex()
         ))
         .toList();
 

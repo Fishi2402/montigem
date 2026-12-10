@@ -1,7 +1,7 @@
 package coveragedashboard.ingestion;
 
-import coveragedashboard.AggregatedCoverageReport;
-import coveragedashboard.AggregatedCoverageReportBuilder;
+import coveragedashboard.MergedCoverageReport;
+import coveragedashboard.MergedCoverageReportBuilder;
 import coveragedashboard.CoverageDashboardManager;
 import coveragedashboard.CoverageModule;
 import coveragedashboard.CoveragePerspective;
@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Merges explicitly requested perspectives across multiple {@link CoverageReport}s into a dedicated
- * {@link AggregatedCoverageReport} using line-by-line logical-OR aggregation.
+ * {@link MergedCoverageReport} using line-by-line logical-OR aggregation.
  */
 public class CoverageReportMerger {
 
@@ -32,7 +32,7 @@ public class CoverageReportMerger {
     this.moduleAggregator = moduleAggregator;
   }
 
-  public AggregatedCoverageReport mergeReports(
+  public MergedCoverageReport mergeReports(
       String name,
       List<CoverageReport> sourceReports,
       List<String> perspectives,
@@ -66,8 +66,8 @@ public class CoverageReportMerger {
       List<CoverageSourceFile> collectedFiles = new ArrayList<>();
       for (CoverageReport report : sourceReports) {
         collectFilesForPerspective(report.getDirectPerspective(), normalizedName, collectedFiles);
-        for (CoveragePerspective agg : report.getAggregatedPerspectivesList()) {
-          collectFilesForPerspective(agg, normalizedName, collectedFiles);
+        for (CoveragePerspective projected : report.getProjectedPerspectivesList()) {
+          collectFilesForPerspective(projected, normalizedName, collectedFiles);
         }
       }
 
@@ -78,12 +78,12 @@ public class CoverageReportMerger {
       }
 
       CoverageModule rootModule = moduleAggregator.mergeFilesInModules(collectedFiles);
-      double perspectiveCoverage = CciCalculator.computeAggregatedPerspectiveCoverage(rootModule.getMetrics());
+      double perspectiveCoverage = CciCalculator.computeProjectedPerspectiveCoverage(rootModule.getMetrics());
 
       CoveragePerspective mergedPerspective = BulkPersistenceContext.buildCoveragePerspective(
           CoverageDashboardManager.coveragePerspectiveBuilder()
               .name(displayName)
-              .type(PerspectiveType.AGGREGATED)
+              .type(PerspectiveType.PROJECTED)
               .rootModule(rootModule)
               .coverageValue(perspectiveCoverage));
 
@@ -92,9 +92,9 @@ public class CoverageReportMerger {
 
     double reportCoverage = CciCalculator.computePerspectivesCci(mergedPerspectives, perspectiveWeights);
 
-    AggregatedCoverageReportBuilder builder = CoverageDashboardManager.aggregatedCoverageReportBuilder()
+    MergedCoverageReportBuilder builder = CoverageDashboardManager.mergedCoverageReportBuilder()
         .name(name)
-        .coverageValue(reportCoverage);
+        .coverageIndex(reportCoverage);
 
     for (CoverageReport source : sourceReports) {
       builder.sourceReportsAdd(source);
@@ -103,7 +103,7 @@ public class CoverageReportMerger {
       builder.perspectivesAdd(perspective);
     }
 
-    return BulkPersistenceContext.buildAggregatedCoverageReport(builder);
+    return BulkPersistenceContext.buildMergedCoverageReport(builder);
   }
 
   private void collectFilesForPerspective(

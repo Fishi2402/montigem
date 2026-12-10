@@ -16,7 +16,7 @@ public class ReportOverview extends ReportOverviewTOP{
 
   @Override
   public String getReportTitle(CoverageReport report) {
-    return report.getName() + " — " + CoverageUtil.formatPercentage(report.getCoverageValue());
+    return report.getName() + " — " + CoverageUtil.formatPercentage(report.getCoverageIndex());
   }
 
   @Override
@@ -38,7 +38,7 @@ public class ReportOverview extends ReportOverviewTOP{
   }
 
   @Override
-  public Consumer<Void> showAggregatedCoverage (CoverageReport report) {
-    return $ -> AppRouter.navigateToCoverageAggregationDetails(report.getGemId());
+  public Consumer<Void> showProjectedCoverage (CoverageReport report) {
+    return $ -> AppRouter.navigateToCoveragePerspectiveDetails(report.getGemId());
   }
 }

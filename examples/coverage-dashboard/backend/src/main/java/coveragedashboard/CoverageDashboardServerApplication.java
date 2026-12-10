@@ -63,8 +63,8 @@ public class CoverageDashboardServerApplication extends CoverageDashboardServerA
       File aggregatedTranspilationFile = new File("./../../jsweet-test/frontend/build/reports/jacoco/jacocoAggregated/jacocoAggregated.xml");
       CoverageReport aggregatedTranspilationReport = service.ingestArtifact(
           aggregatedTranspilationFile,
-          "Generator compilation test (examples/jsweet-test) - JAVA",
-          basePath, rootPath, ReportType.GENERATOR_COMPILATION_TEST, null);
+          "Generator Execution test (examples/jsweet-test) - JAVA",
+          basePath, rootPath, ReportType.GENERATOR_EXECUTION_TEST, null);
       Log.info(LocalDateTime.now().toString() + ": Finished 'Generator compilation test'", "CoverageDashboardServerApplication");
 
       // Load assoc-test coverage

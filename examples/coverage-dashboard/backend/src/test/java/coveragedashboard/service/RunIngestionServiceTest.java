@@ -100,7 +100,7 @@ public class RunIngestionServiceTest extends CoverageDashboardMockTestSetup {
     assertEquals(1.0, response.testGroups().get(0).cci(), 1e-9);
     assertEquals(1, response.testGroups().get(0).reports().size());
     assertEquals(ReportType.GENERATOR_UNIT_TEST, response.testGroups().get(0).reports().get(0).type());
-    assertEquals(1.0, response.testGroups().get(0).reports().get(0).coverageValue(), 1e-9);
+    assertEquals(1.0, response.testGroups().get(0).reports().get(0).coverageIndex(), 1e-9);
 
     Optional<RunIngestionResponse> fetched = runIngestionService.getRunSummary(response.runId());
     assertTrue(fetched.isPresent());
@@ -171,7 +171,7 @@ public class RunIngestionServiceTest extends CoverageDashboardMockTestSetup {
     assertEquals("deadbeef1234", response.commitHash());
     var run = coveragedashboard.CoverageDashboardManager.runOpt(response.runId()).orElseThrow();
     var report = run.getTestGroupsList().get(0).getReportsList().get(0);
-    var ftlPerspective = report.getAggregatedPerspectivesList().stream()
+    var ftlPerspective = report.getProjectedPerspectivesList().stream()
         .filter(p -> "FTL".equals(p.getName()))
         .findFirst()
         .orElseThrow();
@@ -349,7 +349,7 @@ public class RunIngestionServiceTest extends CoverageDashboardMockTestSetup {
     // Individual reports each have 0.5 coverage, but the merged FTL report has 1.0 and replaces both in Run.cci
     assertEquals(1, response.mergedReports().size());
     assertEquals("Combined E2E FTL", response.mergedReports().get(0).name());
-    assertEquals(1.0, response.mergedReports().get(0).coverageValue(), 1e-9);
+    assertEquals(1.0, response.mergedReports().get(0).coverageIndex(), 1e-9);
     assertEquals(1.0, response.cci(), 1e-9);
     assertEquals(0.5, response.testGroups().get(0).cci(), 1e-9);
     assertEquals(0.5, response.testGroups().get(1).cci(), 1e-9);

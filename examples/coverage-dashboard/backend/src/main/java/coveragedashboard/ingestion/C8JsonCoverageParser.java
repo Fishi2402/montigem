@@ -149,10 +149,10 @@ class C8JsonCoverageParser implements CoverageReportParser {
           CoverageDashboardManager.coveragePerspectiveBuilder()
               .name("TS")
               .rootModule(rootModule)
-              .type(PerspectiveType.MEASURED_ROOT)
+              .type(PerspectiveType.DIRECT)
               .coverageValue(CciCalculator.computeDirectPerspectiveCoverage(rootModule.getMetrics())));
 
-      List<CoveragePerspective> aggregatedPerspectives = new ArrayList<>();
+      List<CoveragePerspective> projectedPerspectives = new ArrayList<>();
 
       // Aggregate java files
       CoverageModule javaModule = moduleAggregator.groupDependentFilesByExtension("java", parsedFiles);
@@ -161,9 +161,9 @@ class C8JsonCoverageParser implements CoverageReportParser {
             CoverageDashboardManager.coveragePerspectiveBuilder()
                 .name("JAVA")
                 .rootModule(javaModule)
-                .type(PerspectiveType.AGGREGATED)
-                .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(javaModule.getMetrics())));
-        aggregatedPerspectives.add(javaPerspective);
+                .type(PerspectiveType.PROJECTED)
+                .coverageValue(CciCalculator.computeProjectedPerspectiveCoverage(javaModule.getMetrics())));
+        projectedPerspectives.add(javaPerspective);
       }
 
       // Aggregate FTL files
@@ -173,22 +173,22 @@ class C8JsonCoverageParser implements CoverageReportParser {
             CoverageDashboardManager.coveragePerspectiveBuilder()
                 .name("FTL")
                 .rootModule(ftlModule)
-                .type(PerspectiveType.AGGREGATED)
-                .coverageValue(CciCalculator.computeAggregatedPerspectiveCoverage(ftlModule.getMetrics())));
-        aggregatedPerspectives.add(ftlPerspective);
+                .type(PerspectiveType.PROJECTED)
+                .coverageValue(CciCalculator.computeProjectedPerspectiveCoverage(ftlModule.getMetrics())));
+        projectedPerspectives.add(ftlPerspective);
       }
 
-      double reportCoverage = CciCalculator.computeReportCoverage(
-          directPerspective, aggregatedPerspectives, perspectiveWeights);
+      double reportIndex = CciCalculator.computeReportCoverageIndex(
+          directPerspective, projectedPerspectives, perspectiveWeights);
 
       CoverageReportBuilder reportBuilder = CoverageDashboardManager.coverageReportBuilder()
           .name(reportName)
           .type(this.type)
           .directPerspective(directPerspective)
-          .coverageValue(reportCoverage);
+          .coverageIndex(reportIndex);
 
-      for (CoveragePerspective aggregated : aggregatedPerspectives) {
-        reportBuilder.aggregatedPerspectivesAdd(aggregated);
+      for (CoveragePerspective projected : projectedPerspectives) {
+        reportBuilder.projectedPerspectivesAdd(projected);
       }
 
       return BulkPersistenceContext.buildCoverageReport(reportBuilder);

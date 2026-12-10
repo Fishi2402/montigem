@@ -13,13 +13,13 @@ import coverage.components.ModuleTreeView;
 import coverage.components.SourceViewer;
 
 import CoverageDashboard.App;
-import CoverageDashboard.AggregatedCoverageReport;
+import CoverageDashboard.MergedCoverageReport;
 import CoverageDashboard.CoveragePerspective;
 import CoverageDashboard.CoverageSourceFile;
 
-page AggregatedCoverageDetails(
+page MergedCoverageDetails(
   App app,
-  AggregatedCoverageReport report,
+  MergedCoverageReport report,
   CoveragePerspective selectedPerspective,
   List<CoverageSourceFile> activeFiles) {
     @GemGrid(

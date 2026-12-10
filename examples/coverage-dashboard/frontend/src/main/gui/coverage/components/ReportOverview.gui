@@ -36,8 +36,8 @@ component ReportOverview(App app, CoverageReport report) {
                   directChart@GemPieChart(data = app.getCoverageData(report.directPerspective))
                 ],
                 [
-                  @guard(report.aggregatedPerspectives.size() > 0){
-                    @GemButton(label = "Aggregated Coverage", leftClick = showAggregatedCoverage(report));
+                  @guard(report.projectedPerspectives.size() > 0){
+                    @GemButton(label = "Projected Coverage", leftClick = showProjectedCoverage(report));
                   }
                 ]
               ]

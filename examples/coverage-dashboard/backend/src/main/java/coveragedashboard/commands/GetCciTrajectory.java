@@ -1,7 +1,7 @@
 package coveragedashboard.commands;
 
-import coveragedashboard.AggregatedCoverageReport;
 import coveragedashboard.CoverageDashboardManager;
+import coveragedashboard.MergedCoverageReport;
 import coveragedashboard.Run;
 import coveragedashboard.TestGroup;
 import mc.fenix.charts.gemlinecharttypes.GemLineChartData;
@@ -63,7 +63,7 @@ public class GetCciTrajectory extends GetCciTrajectoryTOP {
       runCciBuilder.addData(toPercent(run.getCci()));
 
       Set<String> seenMerged = new HashSet<>();
-      for (AggregatedCoverageReport merged : run.getAggregatedReportsList()) {
+      for (MergedCoverageReport merged : run.getMergedReportsList()) {
         String seriesName = merged.getName() + " (%)";
         seenMerged.add(seriesName);
         GemLineChartEntryBuilder builder = mergedBuilders.computeIfAbsent(seriesName, name -> {
@@ -73,7 +73,7 @@ public class GetCciTrajectory extends GetCciTrajectoryTOP {
           }
           return b;
         });
-        builder.addData(toPercent(merged.getCoverageValue()));
+        builder.addData(toPercent(merged.getCoverageIndex()));
       }
       for (Map.Entry<String, GemLineChartEntryBuilder> entry : mergedBuilders.entrySet()) {
         if (!seenMerged.contains(entry.getKey())) {

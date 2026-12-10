@@ -15,9 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public class GetAggregatedCoverageData  extends GetAggregatedCoverageDataTOP {
+public class GetProjectedCoverageData extends GetProjectedCoverageDataTOP {
 
-  public GetAggregatedCoverageData(long id){
+  public GetProjectedCoverageData(long id){
     super(id);
   }
 

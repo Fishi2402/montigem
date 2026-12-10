@@ -26,8 +26,8 @@ public class FileView extends FileViewTOP {
   public List<String> getPossibleViews(CoverageReport report){
     List<String> views = new ArrayList<>();
     views.add(report.getDirectPerspective().getName());
-    for(CoveragePerspective aggregatedPerspective : report.getAggregatedPerspectivesList()){
-      views.add(aggregatedPerspective.getName());
+    for(CoveragePerspective projectedPerspective : report.getProjectedPerspectivesList()){
+      views.add(projectedPerspective.getName());
     }
     return views;
   }
@@ -40,10 +40,10 @@ public class FileView extends FileViewTOP {
       if(this.getReport().getDirectPerspective().getName().equals(perspective)){
         selected = this.getReport().getDirectPerspective();
       }
-      // Try all aggregated modules
-      for(CoveragePerspective aggregatedPerspective : this.getReport().getAggregatedPerspectivesList()){
-        if(aggregatedPerspective.getName().equals(perspective)){
-          selected = aggregatedPerspective;
+      // Try all projected perspectives
+      for(CoveragePerspective projectedPerspective : this.getReport().getProjectedPerspectivesList()){
+        if(projectedPerspective.getName().equals(perspective)){
+          selected = projectedPerspective;
           break;
         }
       }
@@ -58,16 +58,16 @@ public class FileView extends FileViewTOP {
 
   @Override
   public String getRootDisplayName(CoveragePerspective perspective){
-    if(perspective.getType() == PerspectiveType.MEASURED_ROOT){
+    if(perspective.getType() == PerspectiveType.DIRECT){
       return "Direct perspective - " + perspective.getName();
     }else {
-      return "Aggregated perspective - " +perspective.getName();
+      return "Projected perspective - " + perspective.getName();
     }
   }
 
   @Override
   public Boolean isMeasuredRoot(CoveragePerspective perspective) {
-    return perspective != null && perspective.getType() == PerspectiveType.MEASURED_ROOT;
+    return perspective != null && perspective.getType() == PerspectiveType.DIRECT;
   }
 
   @Override
@@ -77,6 +77,6 @@ public class FileView extends FileViewTOP {
     }
     return CoverageUtil.formatMetricsSummary(
         perspective.getRootModule().getMetrics(),
-        perspective.getType() == PerspectiveType.MEASURED_ROOT);
+        perspective.getType() == PerspectiveType.PROJECTED);
   }
 }

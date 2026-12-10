@@ -92,8 +92,8 @@ tasks.register('packageCoverageBundle') {
                   basePath  : './examples/jsweet-test/frontend/build/app/dist/client/browser/'
               ],
               [
-                  name      : 'Generator compilation test (examples/jsweet-test) - JAVA',
-                  type      : 'GENERATOR_COMPILATION_TEST',
+                  name      : 'Generator Execution test (examples/jsweet-test) - JAVA',
+                  type      : 'GENERATOR_EXECUTION_TEST',
                   reportPath: 'examples/jsweet-test/frontend/build/reports/jacoco/jacocoAggregated/jacocoAggregated.xml',
                   basePath  : 'umlp-jsweet/src/main/java'
               ]

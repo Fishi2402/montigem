@@ -11,9 +11,9 @@ import umlp.jsweet.extension.annotation.BackendOnlyModes;
 
 import java.util.Optional;
 
-public class GetLatestIntegrationTest extends GetLatestIntegrationTestTOP {
+public class GetLatestGeneratorExecutionTest extends GetLatestGeneratorExecutionTestTOP {
 
-  public GetLatestIntegrationTest(long groupGemId){
+  public GetLatestGeneratorExecutionTest(long groupGemId){
     super(groupGemId);
   }
 
@@ -35,7 +35,7 @@ public class GetLatestIntegrationTest extends GetLatestIntegrationTestTOP {
     }
     TestGroup group = groupOpt.get();
     for(CoverageReport report : group.getReportsList()){
-      if(report.getType() == ReportType.GENERATOR_COMPILATION_TEST){
+      if(report.getType() == ReportType.GENERATOR_EXECUTION_TEST){
         return Optional.of(report);
       }
     }
