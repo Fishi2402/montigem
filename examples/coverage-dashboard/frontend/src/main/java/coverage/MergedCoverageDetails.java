@@ -68,6 +68,12 @@ public class MergedCoverageDetails extends MergedCoverageDetailsTOP {
   }
 
   @Override
+  public Boolean isPerspectiveSelected(CoveragePerspective perspective, CoveragePerspective selectedPerspective) {
+    return perspective != null && selectedPerspective != null
+        && perspective.getName().equals(selectedPerspective.getName());
+  }
+
+  @Override
   public Optional<CoverageSourceFile> getBaseFile(List<CoverageSourceFile> activeFiles) {
     if (activeFiles == null || activeFiles.isEmpty()) {
       return Optional.empty();

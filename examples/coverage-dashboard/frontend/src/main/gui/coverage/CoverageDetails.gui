@@ -3,6 +3,7 @@ package coverage;
 import java.util.Optional;
 
 import mc.fenix.arrange.GemGrid;
+import mc.fenix.arrange.GemRow;
 
 import mc.fenix.basic.GemButton;
 import mc.fenix.basic.GemText;
@@ -25,20 +26,26 @@ page CoverageDetails(
     @GemGrid(
       width = "100%",
       height = "100%",
-      rowGap = "20px",
-      y = ["auto", "auto", "minmax(0, 1fr)"],
+      rowGap = "12px",
+      y = ["auto", "minmax(0, 1fr)"],
       rows = [
         [
-          @GemButton(
-            label = "Back",
-            leftClick = backToOverview()
+          pageHeader@GemRow(
+            width = "100%",
+            hAlign = "left",
+            vAlign = "center",
+            colGap = "16px",
+            components = [
+              backButton@GemButton(
+                label = "Back to Dashboard",
+                leftClick = backToOverview()
+              ),
+              @GemText(
+                value = getTitle(report),
+                size = "2.0rem",
+                weight = "bold")
+            ]
           )
-        ],
-        [
-          @GemText(
-            value = getTitle(report),
-            size = "3.5rem",
-            weight = "bold")
         ],
         [
           @GemGrid(

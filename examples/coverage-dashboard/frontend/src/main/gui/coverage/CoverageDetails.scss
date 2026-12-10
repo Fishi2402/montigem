@@ -36,4 +36,39 @@
     min-height: 0 !important;
     height: 100%;
   }
+
+  .pageHeader {
+    padding: 4px 0 !important;
+  }
+
+  .backButton {
+    margin: 0 !important;
+
+    .gem-button {
+      height: 34px !important;
+      min-height: 34px !important;
+      padding: 0 14px !important;
+      margin: 0 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background-color: var(--card-header-bg, #eef2f6) !important;
+      color: var(--text-main) !important;
+      border: 1px solid var(--color-border, #cbd5e1) !important;
+      border-radius: 6px !important;
+      font-family: 'Segoe UI', -apple-system, sans-serif !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      white-space: nowrap !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+      &:hover {
+        border-color: var(--color-primary, #2563eb) !important;
+        background-color: var(--color-primary, #2563eb) !important;
+        color: #ffffff !important;
+      }
+    }
+  }
 }

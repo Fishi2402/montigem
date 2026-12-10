@@ -16,19 +16,26 @@ page PerspectiveDetails(App app, CoverageReport report) {
   @GemGrid(
     width = "100%",
     height = "100%",
-    y = ["auto", "auto", "1fr"],
+    rowGap = "14px",
+    y = ["auto", "1fr"],
     rows = [
       [
-        @GemButton(
-          label = "Back",
-          leftClick = backToOverview()
+        pageHeader@GemRow(
+          width = "100%",
+          hAlign = "left",
+          vAlign = "center",
+          colGap = "16px",
+          components = [
+            backButton@GemButton(
+              label = "Back to Dashboard",
+              leftClick = backToOverview()
+            ),
+            @GemText(
+              value = "Coverage Perspectives Details: " + report.name,
+              size = "2.0rem",
+              weight = "bold")
+          ]
         )
-      ],
-      [
-        @GemText(
-          value = " Coverage Perspectives Details: " + report.name,
-          size = "3.5rem",
-          weight = "bold")
       ],
       [
         @GemRow(

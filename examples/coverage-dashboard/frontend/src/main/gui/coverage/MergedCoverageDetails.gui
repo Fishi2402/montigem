@@ -25,20 +25,26 @@ page MergedCoverageDetails(
     @GemGrid(
       width = "100%",
       height = "100%",
-      rowGap = "15px",
-      y = ["auto", "auto", "auto", "minmax(0, 1fr)"],
+      rowGap = "12px",
+      y = ["auto", "auto", "minmax(0, 1fr)"],
       rows = [
         [
-          @GemButton(
-            label = "Back",
-            leftClick = backToOverview()
+          pageHeader@GemRow(
+            width = "100%",
+            hAlign = "left",
+            vAlign = "center",
+            colGap = "16px",
+            components = [
+              backButton@GemButton(
+                label = "Back to Dashboard",
+                leftClick = backToOverview()
+              ),
+              @GemText(
+                value = getTitle(report),
+                size = "2.0rem",
+                weight = "bold")
+            ]
           )
-        ],
-        [
-          @GemText(
-            value = getTitle(report),
-            size = "3.0rem",
-            weight = "bold")
         ],
         [
           @GemText(
@@ -58,9 +64,24 @@ page MergedCoverageDetails(
                   width = "100%",
                   height = "100%",
                   rowGap = "5px",
-                  y = ["auto", "minmax(0, 1fr)", "auto"],
+                  y = ["auto", "auto", "minmax(0, 1fr)"],
                   x = ["auto"],
                   rows = [
+                    [
+                      viewsContainer@GemRow(
+                        width = "100%",
+                        height = "auto",
+                        components = [
+                          @iterate(CoveragePerspective p : report.perspectives){
+                            viewButton@GemButton(
+                              width = "100%",
+                              label = p.name,
+                              active = isPerspectiveSelected(p, selectedPerspective),
+                              leftClick = onPerspectiveClicked(p));
+                          }
+                        ]
+                      )
+                    ],
                     [
                       perspectiveSummary@GemText(
                         width = "100%",
@@ -74,19 +95,6 @@ page MergedCoverageDetails(
                         activeFiles = activeFiles,
                         rootPerspective = false,
                         fileSelect = onFileSelect())
-                    ],
-                    [
-                      @GemRow(
-                        width = "100%",
-                        height = "auto",
-                        components = [
-                          @iterate(CoveragePerspective p : report.perspectives){
-                            @GemButton(
-                              label = p.name,
-                              leftClick = onPerspectiveClicked(p));
-                          }
-                        ]
-                      )
                     ]
                   ]
                 )

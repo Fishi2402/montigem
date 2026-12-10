@@ -28,6 +28,11 @@
     min-height: 0 !important;
     height: 100%;
 
+    .moduleTreeView {
+      padding-bottom: 16px !important;
+      box-sizing: border-box;
+    }
+
     .perspectiveSummary {
       display: block;
       font-family: 'Fira Code', 'Consolas', monospace !important;
@@ -41,6 +46,93 @@
       white-space: normal !important;
       word-break: break-word;
       box-sizing: border-box;
+    }
+
+    .viewsContainer {
+      display: flex !important;
+      align-items: center !important;
+      gap: 3px !important;
+      padding: 3px !important;
+      background-color: var(--card-header-bg, rgba(128, 128, 128, 0.12));
+      border: 1px solid var(--color-border, rgba(0, 0, 0, 0.12));
+      border-radius: 6px;
+      box-sizing: border-box;
+    }
+
+    .viewButton {
+      flex: 1 1 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+
+      .gem-button {
+        width: 100% !important;
+        height: 28px !important;
+        min-height: 28px !important;
+        padding: 0 10px !important;
+        margin: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background-color: transparent !important;
+        color: var(--text-muted, #6e6e73) !important;
+        border: 1px solid transparent !important;
+        border-radius: 4px !important;
+        font-family: 'Fira Code', 'Consolas', monospace !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+        &:hover:not(.gem-button-active) {
+          background-color: rgba(128, 128, 128, 0.12) !important;
+          color: var(--text-main) !important;
+        }
+
+        &.gem-button-active {
+          background-color: var(--color-surface, #ffffff) !important;
+          color: var(--color-primary, #2563eb) !important;
+          font-weight: 600 !important;
+          border-color: var(--color-border, rgba(0, 0, 0, 0.12)) !important;
+          border-bottom: 2px solid var(--color-primary, #2563eb) !important;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+      }
+    }
+
+    .pageHeader {
+      padding: 4px 0 !important;
+    }
+
+    .backButton {
+      margin: 0 !important;
+
+      .gem-button {
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 14px !important;
+        margin: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background-color: var(--card-header-bg, #eef2f6) !important;
+        color: var(--text-main) !important;
+        border: 1px solid var(--color-border, #cbd5e1) !important;
+        border-radius: 6px !important;
+        font-family: 'Segoe UI', -apple-system, sans-serif !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+        &:hover {
+          border-color: var(--color-primary, #2563eb) !important;
+          background-color: var(--color-primary, #2563eb) !important;
+          color: #ffffff !important;
+        }
+      }
     }
   }
 }

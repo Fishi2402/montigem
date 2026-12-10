@@ -71,6 +71,11 @@ public class FileView extends FileViewTOP {
   }
 
   @Override
+  public Boolean isViewSelected(String view, CoveragePerspective selectedPerspective) {
+    return selectedPerspective != null && view != null && view.equals(selectedPerspective.getName());
+  }
+
+  @Override
   public String getPerspectiveSummary(CoveragePerspective perspective) {
     if (perspective == null || perspective.getRootModule() == null) {
       return "";

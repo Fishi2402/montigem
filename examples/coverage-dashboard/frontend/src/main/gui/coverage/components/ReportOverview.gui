@@ -3,6 +3,7 @@ package coverage.components;
 import mc.fenix.arrange.GemCard;
 import mc.fenix.arrange.GemGrid;
 import mc.fenix.arrange.GemColumn;
+import mc.fenix.arrange.GemRow;
 import mc.fenix.arrange.GemTreeNode;
 
 import mc.fenix.basic.GemButton;
@@ -20,31 +21,28 @@ component ReportOverview(App app, CoverageReport report) {
       width = "100%",
       component = cardGrid@GemGrid(
         x = ["1fr"],
+        y = ["auto", "300px", "auto"],
         rowGap = "10px",
         rows = [
           [
-            @GemGrid(
-              width = "100%",
-              height = "100%",
-              rowGap = "10px",
-              y = ["auto", "300px", "auto"],
-              rows = [
-                [
-                  @GemText(value = getDirectSubtitle(report), size = "0.95rem")
-                ],
-                [
-                  directChart@GemPieChart(data = app.getCoverageData(report.directPerspective))
-                ],
-                [
-                  @guard(report.projectedPerspectives.size() > 0){
-                    @GemButton(label = "Projected Coverage", leftClick = showProjectedCoverage(report));
-                  }
-                ]
-              ]
-            )
+            @GemText(value = getDirectSubtitle(report), size = "0.95rem")
           ],
           [
-            @GemButton(label = "Details", leftClick = showDetails(report))
+            directChart@GemPieChart(data = app.getCoverageData(report.directPerspective))
+          ],
+          [
+            cardActions@GemRow(
+              width = "100%",
+              hAlign = "left",
+              vAlign = "center",
+              colGap = "8px",
+              components = [
+                detailsButton@GemButton(label = "Details", leftClick = showDetails(report)),
+                @guard(report.projectedPerspectives.size() > 0){
+                  projectedButton@GemButton(label = "Projected Coverage", leftClick = showProjectedCoverage(report));
+                }
+              ]
+            )
           ]
         ]
       )
