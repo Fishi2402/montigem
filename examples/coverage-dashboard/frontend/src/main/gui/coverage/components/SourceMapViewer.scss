@@ -177,6 +177,43 @@
     }
   }
 
+  // 6b. DRILL-DOWN BUTTON (far right of sourceHeader, matching dropdown height)
+  .viewSources {
+    margin: 0 0 0 auto !important;
+    padding-left: 12px;
+
+    .gem-button {
+      height: 28px !important;
+      min-height: 28px !important;
+      padding: 0 12px !important;
+      margin: 0 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background-color: var(--color-surface) !important;
+      color: var(--text-main) !important;
+      border: 1px solid var(--color-border) !important;
+      border-radius: 4px !important;
+      font-family: 'Segoe UI', -apple-system, sans-serif !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      white-space: nowrap !important;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+      &:hover:not(:disabled) {
+        border-color: var(--color-primary, #3b82f6) !important;
+        background-color: rgba(59, 130, 246, 0.12) !important;
+        color: var(--color-primary, #60a5fa) !important;
+      }
+
+      &:disabled {
+        opacity: 0.4 !important;
+        cursor: not-allowed !important;
+      }
+    }
+  }
+
   // 7. MONACO EDITOR FIXES
   .sourceEditor,
   .targetEditor {

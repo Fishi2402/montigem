@@ -83,7 +83,7 @@ component SourceMapViewer(
               ),
               viewSources@GemButton(
                 width = "auto",
-                label = "sources",
+                label = "Drill down",
                 disabled = viewSourcesDisabled,
                 leftClick = openViewSources()
               )
