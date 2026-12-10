@@ -5,7 +5,9 @@ import coveragedashboard.CoverageSourceFile;
 import coveragedashboard.commands.GetFileContent;
 import coveragedashboard.commands.GetLineMapping;
 import de.se_rwth.commons.logging.Log;
+import mc.fenix.editor.monacoeditortypes.InlineDecoration;
 import mc.fenix.editor.monacoeditortypes.LineClickEvent;
+import mc.fenix.editor.monacoeditortypes.Range;
 import mc.fenix.input.gemdropdowninputtypes.Option;
 import umlp.backendrte.command.CommandManager;
 import umlp.backendrte.command.CommandResult;
@@ -24,6 +26,7 @@ public class SourceMapViewer extends SourceMapViewerTOP{
 
   private Map<Integer, Map<Long, Integer>> _lineMapping;
   private List<Option> _currentSourceFileOptions;
+  private List<InlineDecoration> _baseSourceDecorations;
   private long _currentSelectedSourceFile;
 
   public SourceMapViewer(){
@@ -31,6 +34,8 @@ public class SourceMapViewer extends SourceMapViewerTOP{
     this._lineMapping = new HashMap<>();
     this._currentSelectedSourceFile = -1;
     this._currentSourceFileOptions = new ArrayList<>();
+    this._baseSourceDecorations = new ArrayList<>();
+    this.setMappingStatus("");
     this.updateEditors();
     this.setJumpSourceFileLine(0);
   }
@@ -55,18 +60,25 @@ public class SourceMapViewer extends SourceMapViewerTOP{
         LineClickEvent lineClickEvent = (LineClickEvent) o;
 
         // Check the mapping
-        if(this._lineMapping != null){
-          Map<Long, Integer> location = this._lineMapping.get(lineClickEvent.getLineNumber());
-          if(location != null){
-            // Check if the correct file is currently loaded
-            for(long fileId : location.keySet()) {
-              if (this._currentSelectedSourceFile != fileId) {
-                // We need to update our source-file
-                this.setSelectedSourceFile(Long.toString(fileId));
-              }
-              this.setJumpSourceFileLine(location.get(fileId));
+        int clickedLine = lineClickEvent.getLineNumber();
+        Map<Long, Integer> location = this._lineMapping != null ? this._lineMapping.get(clickedLine) : null;
+        if(location != null && !location.isEmpty()){
+          // Check if the correct file is currently loaded
+          for(long fileId : location.keySet()) {
+            if (this._currentSelectedSourceFile != fileId) {
+              // We need to update our source-file
+              this.setSelectedSourceFile(Long.toString(fileId));
             }
+            int mappedLine = location.get(fileId);
+            this.setJumpSourceFileLine(mappedLine);
+            this.applySourceDecorations(mappedLine);
+            Optional<CoverageSourceFile> srcOpt = CoverageDashboardManager.coverageSourceFileOpt(fileId);
+            String srcName = srcOpt.isPresent() ? srcOpt.get().getName() + ":" : "L";
+            this.setMappingStatus("L" + clickedLine + " → " + srcName + mappedLine);
           }
+        } else {
+          this.applySourceDecorations(-1);
+          this.setMappingStatus("L" + clickedLine + " → No source mapping");
         }
       }
     };
@@ -120,33 +132,54 @@ public class SourceMapViewer extends SourceMapViewerTOP{
     super.setSelectedSourceFile(value);
     if(value == null || value.isEmpty()){
       this._currentSelectedSourceFile = -1;
+      this._baseSourceDecorations = new ArrayList<>();
       this.setSourceDecoration(new ArrayList<>());
       return;
     }
     try {
       long targetId = Long.parseLong(value);
+      if (!(targetId >= 0)) {
+        this._currentSelectedSourceFile = -1;
+        this._baseSourceDecorations = new ArrayList<>();
+        this.setSourceDecoration(new ArrayList<>());
+        return;
+      }
       if(targetId != this._currentSelectedSourceFile){
         // new source-file, update editor
         this.setSourceContent(CommandManager.executeCommand(new GetFileContent(targetId)).asSimpleResult().get());
         CoverageSourceFile targetFile = CoverageDashboardManager.getCoverageSourceFileSure(targetId);
-        this.setSourceDecoration(SourceViewerUtil.calculateDecoration(targetFile));
+        this._baseSourceDecorations = SourceViewerUtil.calculateDecoration(targetFile);
+        this.applySourceDecorations(-1);
       }
       this._currentSelectedSourceFile = targetId;
     }catch(NumberFormatException ex){
       this._currentSelectedSourceFile = -1;
+      this._baseSourceDecorations = new ArrayList<>();
       this.setSourceDecoration(new ArrayList<>());
     }
 
   }
 
 
+  private void applySourceDecorations(int highlightedLine){
+    List<InlineDecoration> combined = new ArrayList<>();
+    combined.addAll(this._baseSourceDecorations);
+    if (highlightedLine > 0) {
+      Range range = new Range(highlightedLine, 1, highlightedLine + 1, 1);
+      combined.add(new InlineDecoration(range, "mapped-line-highlight"));
+    }
+    this.setSourceDecoration(combined);
+  }
+
   // New target-file
   private void updateEditors(){
+    this.setMappingStatus("");
     if(this.getTargetFile().isEmpty()){
       this.setTargetFileName("");
       this.setSourceContent("");
       this.setTargetContent("");
       this.setTargetDecoration(new ArrayList<>());
+      this._baseSourceDecorations = new ArrayList<>();
       this.setSourceDecoration(new ArrayList<>());
       this.resetSourceDropdown();
       this.setViewSourcesDisabled(true);

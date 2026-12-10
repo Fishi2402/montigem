@@ -24,6 +24,12 @@
   border-radius: 2px;
 }
 
+:host ::ng-deep .mapped-line-highlight {
+  background-color: rgba(33, 150, 243, 0.22);
+  outline: 1px solid rgba(33, 150, 243, 0.75);
+  border-radius: 2px;
+}
+
 :host(.sourceMapViewer) {
   display: flex !important;
   flex-direction: column !important;
@@ -88,6 +94,15 @@
     padding: 4px 10px;
     border-radius: 4px;
     border: 1px solid var(--color-border);
+    white-space: nowrap !important;
+  }
+
+  .mappingStatusText {
+    margin-left: auto;
+    padding-left: 12px;
+    font-family: 'Fira Code', 'Consolas', monospace !important;
+    font-size: 12px !important;
+    color: var(--text-muted) !important;
     white-space: nowrap !important;
   }
 
