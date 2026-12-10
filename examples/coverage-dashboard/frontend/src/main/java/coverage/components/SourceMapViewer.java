@@ -118,6 +118,11 @@ public class SourceMapViewer extends SourceMapViewerTOP{
   @Override
   public void setSelectedSourceFile(String value){
     super.setSelectedSourceFile(value);
+    if(value == null || value.isEmpty()){
+      this._currentSelectedSourceFile = -1;
+      this.setSourceDecoration(new ArrayList<>());
+      return;
+    }
     try {
       long targetId = Long.parseLong(value);
       if(targetId != this._currentSelectedSourceFile){
@@ -128,7 +133,8 @@ public class SourceMapViewer extends SourceMapViewerTOP{
       }
       this._currentSelectedSourceFile = targetId;
     }catch(NumberFormatException ex){
-
+      this._currentSelectedSourceFile = -1;
+      this.setSourceDecoration(new ArrayList<>());
     }
 
   }
