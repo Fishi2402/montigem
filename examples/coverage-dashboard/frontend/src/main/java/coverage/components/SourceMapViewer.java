@@ -28,11 +28,13 @@ public class SourceMapViewer extends SourceMapViewerTOP{
   private List<Option> _currentSourceFileOptions;
   private List<InlineDecoration> _baseSourceDecorations;
   private long _currentSelectedSourceFile;
+  private int _lastHighlightedLine;
 
   public SourceMapViewer(){
     super();
     this._lineMapping = new HashMap<>();
     this._currentSelectedSourceFile = -1;
+    this._lastHighlightedLine = -2;
     this._currentSourceFileOptions = new ArrayList<>();
     this._baseSourceDecorations = new ArrayList<>();
     this.setMappingStatus("");
@@ -132,6 +134,7 @@ public class SourceMapViewer extends SourceMapViewerTOP{
     super.setSelectedSourceFile(value);
     if(value == null || value.isEmpty()){
       this._currentSelectedSourceFile = -1;
+      this._lastHighlightedLine = -2;
       this._baseSourceDecorations = new ArrayList<>();
       this.setSourceDecoration(new ArrayList<>());
       return;
@@ -140,6 +143,7 @@ public class SourceMapViewer extends SourceMapViewerTOP{
       long targetId = Long.parseLong(value);
       if (!(targetId >= 0)) {
         this._currentSelectedSourceFile = -1;
+        this._lastHighlightedLine = -2;
         this._baseSourceDecorations = new ArrayList<>();
         this.setSourceDecoration(new ArrayList<>());
         return;
@@ -149,11 +153,13 @@ public class SourceMapViewer extends SourceMapViewerTOP{
         this.setSourceContent(CommandManager.executeCommand(new GetFileContent(targetId)).asSimpleResult().get());
         CoverageSourceFile targetFile = CoverageDashboardManager.getCoverageSourceFileSure(targetId);
         this._baseSourceDecorations = SourceViewerUtil.calculateDecoration(targetFile);
+        this._lastHighlightedLine = -2;
         this.applySourceDecorations(-1);
       }
       this._currentSelectedSourceFile = targetId;
     }catch(NumberFormatException ex){
       this._currentSelectedSourceFile = -1;
+      this._lastHighlightedLine = -2;
       this._baseSourceDecorations = new ArrayList<>();
       this.setSourceDecoration(new ArrayList<>());
     }
@@ -162,6 +168,10 @@ public class SourceMapViewer extends SourceMapViewerTOP{
 
 
   private void applySourceDecorations(int highlightedLine){
+    if (highlightedLine == this._lastHighlightedLine) {
+      return;
+    }
+    this._lastHighlightedLine = highlightedLine;
     List<InlineDecoration> combined = new ArrayList<>();
     combined.addAll(this._baseSourceDecorations);
     if (highlightedLine > 0) {
