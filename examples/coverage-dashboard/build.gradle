@@ -140,6 +140,7 @@ tasks.register('packageCoverageBundle') {
       'examples/jsweet-test/frontend/build/gui2java',
       'examples/jsweet-test/frontend/build/gui2java2ts',
       'examples/jsweet-test/frontend/build/umlpJava2ts',
+      'examples/jsweet-test/frontend/build/umlp2jsweetObserver',
       'examples/jsweet-test/backend/build/umlp2java',
       'examples/jsweet-test/backend/src',
       'examples/it-sync-protocol-test/backend/build/umlp2java'
