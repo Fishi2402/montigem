@@ -41,9 +41,21 @@ public final class CoverageUtil {
     return Math.round(((double) covered / total) * 10000.0) / 100.0;
   }
 
+  public static boolean isUnmappedOnly(CoverageMetrics metrics) {
+    if (metrics == null) {
+      return false;
+    }
+    int measuredLines = metrics.getCoveredLines() + metrics.getPartialLines() + metrics.getMissedLines();
+    int measuredInstr = metrics.getCoveredInstructions() + metrics.getMissedInstructions();
+    return measuredLines == 0 && measuredInstr == 0 && metrics.getUnmappedLines() > 0;
+  }
+
   public static String formatCoverageWithCounts(CoverageMetrics metrics, boolean instructionBased) {
     if (metrics == null) {
       return "0%";
+    }
+    if (isUnmappedOnly(metrics)) {
+      return "N/A";
     }
     if (instructionBased) {
       int cov = metrics.getCoveredInstructions();
@@ -118,6 +130,9 @@ public final class CoverageUtil {
   }
 
   public static String getCoverageColor(CoverageMetrics metrics, Function<CoverageMetrics, Double> coverageCalculator) {
+    if (isUnmappedOnly(metrics)) {
+      return "#6e6e73";
+    }
     double coverage = coverageCalculator.apply(metrics);
     if(coverage < 50){
       return "#cf222e";
