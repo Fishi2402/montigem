@@ -14,12 +14,24 @@ import java.util.function.Consumer;
 public class ModuleTreeView extends ModuleTreeViewTOP{
 
   private Long lastActiveFileId;
+  private Long lastLoadedModuleId;
   private Boolean isExpanded;
 
   public ModuleTreeView(){
     super();
     this.isExpanded = false;
     this.lastActiveFileId = null;
+    this.lastLoadedModuleId = null;
+    this.setMetricsLoaded(false);
+  }
+
+  @Override
+  public void setRootModule(CoverageModule rootModule) {
+    super.setRootModule(rootModule);
+    if (rootModule == null || (this.lastLoadedModuleId != null && !this.lastLoadedModuleId.equals(rootModule.getGemId()))) {
+      this.lastLoadedModuleId = null;
+      this.setMetricsLoaded(false);
+    }
   }
 
   @Override
@@ -32,18 +44,41 @@ public class ModuleTreeView extends ModuleTreeViewTOP{
     };
   }
 
+  /**
+   * Batch-loads {@link CoverageMetrics} for all direct child modules and files before revealing
+   * children via {@code setMetricsLoaded(true)}. Without this gate, expanding a node mounts child
+   * rows immediately and fires N individual {@code CoverageMetrics_get} calls before the batch
+   * {@code LoadAllCoverageMetricsWithIDs} request is sent.
+   */
   private void loadMetricsForModule(CoverageModule module) {
-    if (module != null && module.getSourceFilesList() != null) {
-      List<Long> metricsIds = new ArrayList<>();
+    if (module == null) {
+      return;
+    }
+    if (this.lastLoadedModuleId != null && this.lastLoadedModuleId.equals(module.getGemId())) {
+      this.setMetricsLoaded(true);
+      return;
+    }
+    this.lastLoadedModuleId = module.getGemId();
+
+    List<Long> metricsIds = new ArrayList<>();
+    if (module.getSubModulesList() != null) {
+      for (CoverageModule sub : module.getSubModulesList()) {
+        if (sub != null && sub.getMetricsGem() != null) {
+          metricsIds.add(sub.getMetricsGem().getGemId());
+        }
+      }
+    }
+    if (module.getSourceFilesList() != null) {
       for (CoverageSourceFile file : module.getSourceFilesList()) {
         if (file != null && file.getMetricsGem() != null) {
           metricsIds.add(file.getMetricsGem().getGemId());
         }
       }
-      if (!metricsIds.isEmpty()) {
-        CoverageDashboardManager.loadAllCoverageMetricsWithIDs(metricsIds);
-      }
     }
+    if (!metricsIds.isEmpty()) {
+      CoverageDashboardManager.loadAllCoverageMetricsWithIDs(metricsIds);
+    }
+    this.setMetricsLoaded(true);
   }
 
   @Override

@@ -19,46 +19,53 @@ component ModuleTreeView(
     String currentPath,
     List<CoverageSourceFile> activeFiles,
     Boolean rootPerspective,
-    Event<CoverageSourceFile> fileSelect) {
+    Event<CoverageSourceFile> fileSelect,
+    boolean metricsLoaded = false) {
   rootNode@GemTreeNode(
     onToggle = onNodeToggle(rootModule),
     isExpanded = shouldBeExpanded(activeFiles),
     content = title@GemRow(
       width = "100%",
       components = [
-        titleName@GemText(value = name, color = getCoverageColor(rootModule.metrics)),
+        titleName@GemText(value = name),
         titleCoverage@GemText(value = getCoveragePercent(rootModule.metrics), color = getCoverageColor(rootModule.metrics))
       ]
     ),
     children = [
-      // At first, show possible sub-modules
-      @iterate(CoverageModule subModule : rootModule.subModules){
-        subNode@GemTreeNode(
-          children = [
-            @ModuleTreeView(
-              rootModule = subModule,
-              name = subModule.name,
-              currentPath = buildCurrentPath(subModule.name),
-              activeFiles = activeFiles,
-              rootPerspective = rootPerspective,
-              fileSelect = fileSelect)
-          ]
-        );
+      // Gate child rendering on metricsLoaded so GemTreeNode does not mount child rows before
+      // onNodeToggle finishes batch-loading their CoverageMetrics (otherwise Angular triggers
+      // N individual CoverageMetrics_get requests before LoadAllCoverageMetricsWithIDs arrives).
+      @guard(metricsLoaded){
+        @iterate(CoverageModule subModule : rootModule.subModules){
+          subNode@GemTreeNode(
+            children = [
+              @ModuleTreeView(
+                rootModule = subModule,
+                name = subModule.name,
+                currentPath = buildCurrentPath(subModule.name),
+                activeFiles = activeFiles,
+                rootPerspective = rootPerspective,
+                fileSelect = fileSelect)
+            ]
+          );
+        }
       },
       // Then the files
-      @iterate(CoverageSourceFile file : rootModule.sourceFiles){
-       fileNode@GemTreeNode(
-         content = content@GemRow(
-           width = "100%",
-           vAlign = "top",
-           components = [
-             fileName@GemText(value = getFileDisplayName(file, activeFiles), color = getCoverageColor(file.metrics)),
-             fileCoverage@GemText(value = getCoveragePercent(file.metrics), color = getCoverageColor(file.metrics))
-           ]
-         ),
-         onClick = onFileNodeClick(file)
-       );
-     }
+      @guard(metricsLoaded){
+        @iterate(CoverageSourceFile file : rootModule.sourceFiles){
+         fileNode@GemTreeNode(
+           content = content@GemRow(
+             width = "100%",
+             vAlign = "top",
+             components = [
+               fileName@GemText(value = getFileDisplayName(file, activeFiles)),
+               fileCoverage@GemText(value = getCoveragePercent(file.metrics), color = getCoverageColor(file.metrics))
+             ]
+           ),
+           onClick = onFileNodeClick(file)
+         );
+       }
+      }
     ]
   );
 }
